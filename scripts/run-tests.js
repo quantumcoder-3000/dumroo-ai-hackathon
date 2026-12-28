@@ -123,4 +123,20 @@ const autoScan = engine._buildSmartReply('auth: false\ndebug: true');
 assert.ok(Boolean(autoScan.runScanSpec), 'Pasting config lines should trigger live 3-agent scan');
 console.log(`PASS · Live reply engine active (${liveReply.agentId} answers status; config snippets auto-trigger 3-agent audit)`);
 
-console.log('\nALL 11 CHECKS PASSED.\n');
+divider('12. Edge-Case Hardening & Regression Checks');
+const prevFloor = engine.policy.minTrustToExecute;
+engine.updatePolicy({ minTrustToExecute: NaN });
+assert.strictEqual(engine.policy.minTrustToExecute, prevFloor, 'NaN policy floor must be ignored');
+engine.updatePolicy({ minTrustToExecute: Infinity });
+assert.strictEqual(engine.policy.minTrustToExecute, prevFloor, 'Infinity policy floor must be ignored');
+assert.throws(() => engine.registerCustomAgent({ id: '!!!', name: 'Bad ID' }), /Agent ID is required/, 'Punctuation-only ID must be rejected');
+const unknownRev = engine.registry.submitReview({ reviewerId: 'ghost-1', subjectId: 'scout-01', rating: 5, comment: 'x' });
+assert.ok(unknownRev.trustDelta && unknownRev.trustDelta.delta === 0, 'Unknown reviewer return must include trustDelta');
+const badFp = engine.verifyTrustReceipt({ ...task.receipt, coordinator: { ...task.receipt.coordinator, fingerprint: 'deadbeefdeadbeef' } });
+assert.strictEqual(badFp.valid, false, 'Receipt with mismatched key fingerprint must fail verification');
+const freshEngine = new VouchNetEngine();
+const noLeaseResult = freshEngine.testLeaseAbuse();
+assert.strictEqual(noLeaseResult.blocked, false, 'testLeaseAbuse with no leases should return gracefully');
+console.log('PASS · Policy NaN guard, ID validation, unknown-review trustDelta, fingerprint check & empty-lease handling verified');
+
+console.log('\nALL 12 CHECKS PASSED.\n');

@@ -388,41 +388,65 @@ function renderFeed() {
   `;
 
   el.querySelector('#qc-pay').onclick = async () => {
-    const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'payments-api' }) });
-    if (!ok) return toast(body.reason || 'Blocked', 'error');
-    state.selectedTaskId = body.id;
-    state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
-    toast(`3 agents completed audit (${body.report.findingsCount} findings)`, 'ok');
-    await loadState();
+    try {
+      const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'payments-api' }) });
+      if (!ok) return toast(body.reason || 'Blocked', 'error');
+      state.selectedTaskId = body.id;
+      state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
+      state.receiptVerifyResult = null;
+      state.leaseAbuseResult = null;
+      toast(`3 agents completed audit (${body.report.findingsCount} findings)`, 'ok');
+      await loadState();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   el.querySelector('#qc-clean').onclick = async () => {
-    const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'clean-vault' }) });
-    if (!ok) return toast(body.reason || 'Blocked', 'error');
-    state.selectedTaskId = body.id;
-    state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
-    toast('Clean vault verified — Grade A (0 findings)', 'ok');
-    await loadState();
+    try {
+      const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'clean-vault' }) });
+      if (!ok) return toast(body.reason || 'Blocked', 'error');
+      state.selectedTaskId = body.id;
+      state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
+      state.receiptVerifyResult = null;
+      state.leaseAbuseResult = null;
+      toast('Clean vault verified — Grade A (0 findings)', 'ok');
+      await loadState();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   el.querySelector('#qc-attacks').onclick = async () => {
-    await api('/api/attacks/all', { method: 'POST' });
-    toast('All 3 attacks ran — see incident alerts in Feed!', 'ok');
-    await loadState();
+    try {
+      await api('/api/attacks/all', { method: 'POST' });
+      toast('All 3 attacks ran — see incident alerts in Feed!', 'ok');
+      await loadState();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   el.querySelector('#composer-post-btn').onclick = async () => {
-    const txt = el.querySelector('#composer-text').value.trim();
-    if (!txt) return toast('Write a message first', 'error');
-    await api('/api/feed/post', { method: 'POST', body: JSON.stringify({ body: txt }) });
-    el.querySelector('#composer-text').value = '';
-    toast('Posted to VouchNet feed', 'ok');
-    await loadState();
+    try {
+      const txt = el.querySelector('#composer-text').value.trim();
+      if (!txt) return toast('Write a message first', 'error');
+      await api('/api/feed/post', { method: 'POST', body: JSON.stringify({ body: txt }) });
+      el.querySelector('#composer-text').value = '';
+      toast('Posted to VouchNet feed', 'ok');
+      await loadState();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   el.querySelector('#rail-open-overview').onclick = () => switchView('overview');
   el.querySelectorAll('[data-ftab]').forEach((t) => { t.onclick = () => { state.feedFilter = t.dataset.ftab; renderFeed(); }; });
   el.querySelectorAll('[data-react]').forEach((btn) => {
     btn.onclick = async () => {
-      await api(`/api/feed/${encodeURIComponent(btn.dataset.pid)}/react`, { method: 'POST', body: JSON.stringify({ type: btn.dataset.react }) });
-      if (btn.dataset.react === 'flagged') toast('Flagged and recorded in Audit Ledger', 'error');
-      await loadState();
+      try {
+        await api(`/api/feed/${encodeURIComponent(btn.dataset.pid)}/react`, { method: 'POST', body: JSON.stringify({ type: btn.dataset.react }) });
+        if (btn.dataset.react === 'flagged') toast('Flagged and recorded in Audit Ledger', 'error');
+        await loadState();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     };
   });
   el.querySelectorAll('[data-toggle-reply]').forEach((btn) => {
@@ -434,11 +458,15 @@ function renderFeed() {
   el.querySelectorAll('[data-reply-form]').forEach((form) => {
     form.onsubmit = async (e) => {
       e.preventDefault();
-      const input = form.querySelector('input');
-      await api(`/api/feed/${encodeURIComponent(form.dataset.replyForm)}/reply`, { method: 'POST', body: JSON.stringify({ body: input.value }) });
-      state.openReplyBox = null;
-      toast('Reply posted', 'ok');
-      await loadState();
+      try {
+        const input = form.querySelector('input');
+        await api(`/api/feed/${encodeURIComponent(form.dataset.replyForm)}/reply`, { method: 'POST', body: JSON.stringify({ body: input.value }) });
+        state.openReplyBox = null;
+        toast('Reply posted', 'ok');
+        await loadState();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     };
   });
   el.querySelectorAll('[data-open-task]').forEach((btn) => {
@@ -458,9 +486,13 @@ function renderFeed() {
   el.querySelectorAll('[data-vouch-agent]').forEach((btn) => {
     btn.onclick = async (e) => {
       e.stopPropagation();
-      const { body } = await api(`/api/agents/${encodeURIComponent(btn.dataset.vouchAgent)}/vouch`, { method: 'POST' });
-      toast(`Vouched for ${btn.dataset.vouchAgent} (${body.delta.before} → ${body.delta.after})`, 'ok');
-      await loadState();
+      try {
+        const { body } = await api(`/api/agents/${encodeURIComponent(btn.dataset.vouchAgent)}/vouch`, { method: 'POST' });
+        toast(`Vouched for ${btn.dataset.vouchAgent} (${body.delta.before} → ${body.delta.after})`, 'ok');
+        await loadState();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     };
   });
   bindInspectorTriggers(el);
@@ -1083,6 +1115,7 @@ function renderCollaborate() {
         state.selectedTaskId = body.id;
         state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
         state.receiptVerifyResult = null;
+        state.leaseAbuseResult = null;
         toast(`Verified ${body.id} — ${body.report.findingsCount} finding(s), minted ${body.receipt.receiptId}`, 'ok');
       }
       state.busy = false;
@@ -1109,13 +1142,21 @@ function renderCollaborate() {
   const leaseBtn = el.querySelector('#test-lease-abuse-btn');
   if (leaseBtn && activeTask && activeTask.lease) {
     leaseBtn.onclick = async () => {
-      const { body } = await api('/api/leases/test-abuse', {
-        method: 'POST',
-        body: JSON.stringify({ leaseId: activeTask.lease.leaseId }),
-      });
-      state.leaseAbuseResult = body;
-      toast(`Blocked lease reuse: ${body.replayCheck.code}`, 'error');
-      await loadState();
+      try {
+        const { body } = await api('/api/leases/test-abuse', {
+          method: 'POST',
+          body: JSON.stringify({ leaseId: activeTask.lease.leaseId }),
+        });
+        state.leaseAbuseResult = body;
+        if (body.replayCheck && body.replayCheck.code) {
+          toast(`Blocked lease reuse: ${body.replayCheck.code}`, 'error');
+        } else {
+          toast(body.reason || 'No lease available to test', 'error');
+        }
+        await loadState();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     };
   }
 
@@ -1474,18 +1515,26 @@ function renderLedger() {
   el.querySelector('#ltab-reviews').onclick = () => { state.ledgerTab = 'reviews'; renderLedger(); };
   el.querySelector('#policy-floor-range').oninput = (e) => { el.querySelector('#policy-floor-val').textContent = e.target.value; };
   el.querySelector('#policy-save-btn').onclick = async () => {
-    const minTrustToExecute = Number(el.querySelector('#policy-floor-range').value);
-    const requireIndependentVerifier = el.querySelector('#policy-indep-chk').checked;
-    await api('/api/control/policy', { method: 'POST', body: JSON.stringify({ minTrustToExecute, requireIndependentVerifier }) });
-    toast(`Policy updated (min trust ${minTrustToExecute})`, 'ok');
-    await loadState();
+    try {
+      const minTrustToExecute = Number(el.querySelector('#policy-floor-range').value);
+      const requireIndependentVerifier = el.querySelector('#policy-indep-chk').checked;
+      await api('/api/control/policy', { method: 'POST', body: JSON.stringify({ minTrustToExecute, requireIndependentVerifier }) });
+      toast(`Policy updated (min trust ${minTrustToExecute})`, 'ok');
+      await loadState();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   el.querySelector('#tamper-sim-btn').onclick = async () => {
-    const { body } = await api('/api/ledger/tamper-sim', { method: 'POST' });
-    state.tamperSimResult = body;
-    state.chainVerifiedClick = true;
-    toast(body.simulated ? `Tamper caught at entry #${body.detected.brokenAt} (live ledger safe)` : body.reason, 'ok');
-    renderLedger();
+    try {
+      const { body } = await api('/api/ledger/tamper-sim', { method: 'POST' });
+      state.tamperSimResult = body;
+      state.chainVerifiedClick = true;
+      toast(body.simulated ? `Tamper caught at entry #${body.detected.brokenAt} (live ledger safe)` : body.reason, 'ok');
+      renderLedger();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   el.querySelector('#export-ledger-btn').onclick = () => {
     const blob = new Blob([JSON.stringify(state.data.ledger, null, 2)], { type: 'application/json' });
@@ -1627,9 +1676,13 @@ function renderDrawer(agentId) {
   drawer.querySelector('#drawer-close-btn').onclick = closeDrawer;
   if (drawer.querySelector('#dr-vouch')) {
     drawer.querySelector('#dr-vouch').onclick = async () => {
-      const { body } = await api(`/api/agents/${encodeURIComponent(a.id)}/vouch`, { method: 'POST' });
-      toast(`Vouched for ${a.name} (${body.delta.before} → ${body.delta.after})`, 'ok');
-      await loadState();
+      try {
+        const { body } = await api(`/api/agents/${encodeURIComponent(a.id)}/vouch`, { method: 'POST' });
+        toast(`Vouched for ${a.name} (${body.delta.before} → ${body.delta.after})`, 'ok');
+        await loadState();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
     };
   }
   drawer.querySelector('#copy-pub-btn').onclick = () => {
@@ -1637,12 +1690,16 @@ function renderDrawer(agentId) {
     toast('Copied Ed25519 public key', 'ok');
   };
   const setStatus = async (status) => {
-    await api(`/api/agents/${encodeURIComponent(a.id)}/status`, {
-      method: 'POST',
-      body: JSON.stringify({ status, reason: `Operator set ${status} from Inspector Drawer.` }),
-    });
-    toast(`${a.id} → ${status}`, 'ok');
-    await loadState();
+    try {
+      await api(`/api/agents/${encodeURIComponent(a.id)}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status, reason: `Operator set ${status} from Inspector Drawer.` }),
+      });
+      toast(`${a.id} → ${status}`, 'ok');
+      await loadState();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
   if (drawer.querySelector('#dr-freeze')) drawer.querySelector('#dr-freeze').onclick = () => setStatus('frozen');
   if (drawer.querySelector('#dr-revoke')) drawer.querySelector('#dr-revoke').onclick = () => setStatus('revoked');
@@ -1665,37 +1722,55 @@ function closeRegisterModal() {
 
 /* ── Shared Actions ───────────────────────────────── */
 async function runTaskQuick() {
-  const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'payments-api' }) });
-  if (!ok) {
-    toast(body.reason || 'Task blocked', 'error');
-  } else {
+  try {
+    const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'payments-api' }) });
+    if (!ok) {
+      toast(body.reason || 'Task blocked', 'error');
+      await loadState();
+      return;
+    }
     state.selectedTaskId = body.id;
     state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
     state.receiptVerifyResult = null;
+    state.leaseAbuseResult = null;
     toast(`3-agent audit verified (${body.report.findingsCount} findings)`, 'ok');
+    await loadState();
     switchView('collaborate');
+  } catch (err) {
+    toast(err.message, 'error');
   }
-  await loadState();
 }
 
 async function runSingleAttack(endpoint, label) {
-  await api(endpoint, { method: 'POST' });
-  toast(label, 'ok');
-  await loadState();
+  try {
+    await api(endpoint, { method: 'POST' });
+    toast(label, 'ok');
+    await loadState();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 async function runAllAttacksAction() {
-  await api('/api/attacks/all', { method: 'POST' });
-  toast('All 3 attacks executed and defended', 'ok');
-  switchView('attacks');
-  await loadState();
+  try {
+    await api('/api/attacks/all', { method: 'POST' });
+    toast('All 3 attacks executed and defended', 'ok');
+    await loadState();
+    switchView('attacks');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 async function toggleKillSwitch() {
-  const halted = !state.data.policy.globalHalted;
-  await api('/api/control/kill-switch', { method: 'POST', body: JSON.stringify({ halted }) });
-  toast(halted ? 'Emergency Stop activated — network halted' : 'Network resumed', halted ? 'error' : 'ok');
-  await loadState();
+  try {
+    const halted = !state.data.policy.globalHalted;
+    await api('/api/control/kill-switch', { method: 'POST', body: JSON.stringify({ halted }) });
+    toast(halted ? 'Emergency Stop activated — network halted' : 'Network resumed', halted ? 'error' : 'ok');
+    await loadState();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 /* ── Wire Global Chrome ───────────────────────────── */
@@ -1738,29 +1813,38 @@ document.getElementById('register-agent-form').onsubmit = async (e) => {
 };
 
 document.getElementById('verify-chain-pill').onclick = async () => {
-  const { body } = await api('/api/ledger/verify');
-  state.chainVerifiedClick = true;
-  toast(body.valid ? `Hash chain verified (${body.count} entries)` : `Integrity failure: ${body.reason}`, body.valid ? 'ok' : 'error');
-  if (state.activeView === 'overview') renderOverview();
+  try {
+    const { body } = await api('/api/ledger/verify');
+    state.chainVerifiedClick = true;
+    toast(body.valid ? `Hash chain verified (${body.count} entries)` : `Integrity failure: ${body.reason}`, body.valid ? 'ok' : 'error');
+    if (state.activeView === 'overview') renderOverview();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 };
 
 document.getElementById('reset-btn').onclick = async () => {
-  await api('/api/reset', { method: 'POST' });
-  state.selectedTaskId = null;
-  state.receiptVerifyResult = null;
-  state.receiptVerifyText = '';
-  state.leaseAbuseResult = null;
-  state.receiptTamperedOnce = false;
-  state.chainVerifiedClick = false;
-  state.tamperSimResult = null;
-  state.expandedLedgerId = null;
-  closeDrawer();
-  toast('Sandbox reset to clean state', 'ok');
-  await loadState();
+  try {
+    await api('/api/reset', { method: 'POST' });
+    state.selectedTaskId = null;
+    state.receiptVerifyResult = null;
+    state.receiptVerifyText = '';
+    state.leaseAbuseResult = null;
+    state.receiptTamperedOnce = false;
+    state.chainVerifiedClick = false;
+    state.tamperSimResult = null;
+    state.expandedLedgerId = null;
+    closeDrawer();
+    toast('Sandbox reset to clean state', 'ok');
+    await loadState();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 };
 
 function connectEvents() {
   try {
+    let errorCount = 0;
     const es = new EventSource('/api/events');
     es.onmessage = (evt) => {
       try {
@@ -1769,10 +1853,18 @@ function connectEvents() {
       } catch { /* ignore ping */ }
     };
     es.onerror = () => {
+      errorCount += 1;
       const pill = document.getElementById('live-pill');
+      // On serverless hosts where SSE streams close periodically, gracefully switch to Online mode
+      if (errorCount >= 2) {
+        es.close();
+        if (pill) pill.innerHTML = '<span class="dot dot-ok"></span> Online';
+        return;
+      }
       if (pill) pill.innerHTML = '<span class="dot dot-danger"></span> Reconnecting';
     };
     es.onopen = () => {
+      errorCount = 0;
       const pill = document.getElementById('live-pill');
       if (pill) pill.innerHTML = '<span class="dot dot-live"></span> Live';
     };

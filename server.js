@@ -26,22 +26,41 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+function httpError(statusCode, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+function safeDecode(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    throw httpError(400, 'Malformed URL path encoding');
+  }
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let totalBytes = 0;
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 1024 * 1024) {
-        reject(new Error('Payload too large'));
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > 1024 * 1024) {
+        reject(httpError(413, 'Payload too large'));
         req.destroy();
+        return;
       }
+      chunks.push(buf);
     });
     req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
       if (!raw.trim()) return resolve({});
       try {
         resolve(JSON.parse(raw));
       } catch {
-        reject(new Error('Invalid JSON body'));
+        reject(httpError(400, 'Invalid JSON body'));
       }
     });
     req.on('error', reject);
@@ -49,9 +68,17 @@ function readBody(req) {
 }
 
 function serveStatic(reqPath, res) {
-  const safePath = reqPath === '/' ? '/index.html' : reqPath;
-  const fullPath = path.normalize(path.join(PUBLIC_DIR, safePath));
-  if (!fullPath.startsWith(PUBLIC_DIR)) {
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(reqPath);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  const safePath = decodedPath === '/' ? '/index.html' : decodedPath;
+  const fullPath = path.resolve(PUBLIC_DIR, '.' + path.posix.normalize('/' + safePath.replace(/\\/g, '/')));
+  if (fullPath !== PUBLIC_DIR && !fullPath.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -81,11 +108,17 @@ function serveStatic(reqPath, res) {
 }
 
 const handler = async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const pathname = url.searchParams.get('__path') || url.pathname;
-
   try {
-    // Live Server-Sent Events stream for real-time updates
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = url.searchParams.get('__path') || url.pathname;
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    // Live Server-Sent Events stream for real-time updates (gracefully disabled on serverless cold paths if requested)
     if (req.method === 'GET' && pathname === '/api/events') {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -94,11 +127,26 @@ const handler = async (req, res) => {
       });
       res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
       const unsub = engine.onEvent((evt) => {
-        res.write(`data: ${JSON.stringify(evt)}\n\n`);
+        try {
+          if (!res.writableEnded && !res.destroyed) {
+            res.write(`data: ${JSON.stringify(evt)}\n\n`);
+          }
+        } catch { /* ignore closed socket */ }
       });
       const keepAlive = setInterval(() => {
-        res.write(': ping\n\n');
+        try {
+          if (!res.writableEnded && !res.destroyed) {
+            res.write(': ping\n\n');
+          } else {
+            clearInterval(keepAlive);
+            unsub();
+          }
+        } catch {
+          clearInterval(keepAlive);
+          unsub();
+        }
       }, 25000);
+      if (typeof keepAlive.unref === 'function') keepAlive.unref();
       req.on('close', () => {
         clearInterval(keepAlive);
         unsub();
@@ -134,19 +182,19 @@ const handler = async (req, res) => {
     }
 
     if (req.method === 'POST' && /^\/api\/feed\/[^/]+\/reply$/.test(pathname)) {
-      const postId = decodeURIComponent(pathname.split('/')[3]);
+      const postId = safeDecode(pathname.split('/')[3]);
       const body = await readBody(req);
       return sendJson(res, 200, engine.addFeedReply({ postId, body: body.body, authorId: body.authorId || 'human-operator' }));
     }
 
     if (req.method === 'POST' && /^\/api\/feed\/[^/]+\/react$/.test(pathname)) {
-      const postId = decodeURIComponent(pathname.split('/')[3]);
+      const postId = safeDecode(pathname.split('/')[3]);
       const body = await readBody(req);
       return sendJson(res, 200, engine.reactToPost({ postId, type: body.type }));
     }
 
     if (req.method === 'POST' && /^\/api\/agents\/[^/]+\/vouch$/.test(pathname)) {
-      const agentId = decodeURIComponent(pathname.split('/')[3]);
+      const agentId = safeDecode(pathname.split('/')[3]);
       return sendJson(res, 200, engine.humanVouchAgent(agentId));
     }
 
@@ -197,7 +245,7 @@ const handler = async (req, res) => {
     }
 
     if (req.method === 'POST' && /^\/api\/agents\/[^/]+\/status$/.test(pathname)) {
-      const agentId = decodeURIComponent(pathname.split('/')[3]);
+      const agentId = safeDecode(pathname.split('/')[3]);
       const body = await readBody(req);
       const allowed = new Set(['active', 'frozen', 'revoked', 'quarantined']);
       if (!allowed.has(body.status)) {
@@ -218,7 +266,10 @@ const handler = async (req, res) => {
 
     return serveStatic(pathname, res);
   } catch (err) {
-    return sendJson(res, err.statusCode || 500, { error: err.message || 'Internal Server Error' });
+    if (!res.headersSent) {
+      return sendJson(res, err.statusCode || 500, { error: err.message || 'Internal Server Error' });
+    }
+    if (!res.writableEnded && !res.destroyed) res.end();
   }
 };
 

@@ -2,9 +2,9 @@ const { generateEd25519Keypair, signPayload, verifySignature, randomId } = requi
 
 /**
  * Bayesian-smoothed, Sybil-resistant trust scoring engine.
- * Prior: Beta(alpha=4, beta=2) -> neutral baseline ~66.7, scaled gently for new agents.
- * Actually we want fresh unverified agents to start cautious (50.0) and earn upward via verified tasks,
- * while retaining smooth math: score = ((priorSuccess + weightedPos) / (priorTotal + weightedPos + weightedNeg)) * 100
+ * Prior: Beta(alpha=3.0, beta=3.0) -> fresh unverified agents start neutral (50.0)
+ * and earn upward via verified tasks, while retaining smooth math:
+ * score = ((priorPos + weightedPos) / (priorPos + priorNeg + weightedPos + weightedNeg)) * 100
  */
 const PRIOR_POS = 3.0;
 const PRIOR_NEG = 3.0;
@@ -246,10 +246,10 @@ class AgentRegistry {
     const reviewer = this.agents.get(reviewerId);
     const subject = this.agents.get(subjectId);
     if (!reviewer || !subject) {
-      return { status: 'rejected', code: 'UNKNOWN_AGENT', reason: 'Reviewer or subject not found.', effectiveWeight: 0 };
+      return { status: 'rejected', code: 'UNKNOWN_AGENT', reason: 'Reviewer or subject not found.', effectiveWeight: 0, trustDelta: { before: 0, after: 0, delta: 0 } };
     }
     if (reviewerId === subjectId) {
-      return { status: 'rejected', code: 'SELF_REVIEW', reason: 'Agents cannot review themselves.', effectiveWeight: 0 };
+      return { status: 'rejected', code: 'SELF_REVIEW', reason: 'Agents cannot review themselves.', effectiveWeight: 0, trustDelta: { before: subject.trustScore, after: subject.trustScore, delta: 0 } };
     }
 
     const repeatCount = this.reviews.filter((r) => r.reviewerId === reviewerId && r.subjectId === subjectId).length;
@@ -349,6 +349,7 @@ class AgentRegistry {
       return { valid: false, code: 'LEASE_CONSUMED', reason: `Zero-standing-privilege enforced: lease ${leaseId} was already ${status} at ${consumedAt}.` };
     }
     if (Date.now() > new Date(lease.expiresAt).getTime()) {
+      lease.status = 'expired';
       return { valid: false, code: 'LEASE_EXPIRED', reason: `Lease ${leaseId} expired after ${lease.ttlSeconds}s TTL.` };
     }
     if (lease.agentId !== agentId) {

@@ -1,7 +1,7 @@
 const { sha256Hex, signPayload, verifySignature, randomId } = require('./crypto');
 const { AgentRegistry } = require('./registry');
 const { AuditLedger } = require('./ledger');
-const { SAMPLE_SPECS, analyzeSpec, verifyAnalysis } = require('./analyzer');
+const { SAMPLE_SPECS, RULES, analyzeSpec, verifyAnalysis } = require('./analyzer');
 
 class VouchNetEngine {
   constructor() {
@@ -316,11 +316,11 @@ class VouchNetEngine {
   }
 
   _scheduleAgentReply(postId, text, delayMs = 450) {
-    const plan = this._buildSmartReply(text);
-    const timer = setTimeout(() => {
+    const executeReply = () => {
       if (this.policy.globalHalted) return;
       const post = this.posts.find((p) => p.id === postId);
       if (!post) return;
+      const plan = this._buildSmartReply(text);
       const agent = this.registry.agents.get(plan.agentId);
       if (!agent || agent.status !== 'active') return;
 
@@ -347,7 +347,15 @@ class VouchNetEngine {
           this.runCollaborativeTask({ customTitle: 'Live Feed Config Audit', customSpec: plan.runScanSpec });
         } catch { /* ignore if policy blocked */ }
       }
-    }, delayMs);
+    };
+
+    // On serverless platforms (e.g. Vercel), timers after res.end() are frozen — reply synchronously.
+    if (process.env.VERCEL || delayMs <= 0) {
+      executeReply();
+      return;
+    }
+
+    const timer = setTimeout(executeReply, delayMs);
     if (typeof timer.unref === 'function') timer.unref();
   }
 
@@ -665,6 +673,17 @@ class VouchNetEngine {
         matchScore: verification.matchScore,
       })
     );
+    if (!verEnvelope.valid) {
+      this.ledger.append({
+        type: 'TASK_ABORTED',
+        actorId: verifierId,
+        severity: 'critical',
+        summary: `Verifier failed signature/status check: ${verEnvelope.code}`,
+        reason: verEnvelope.reason,
+      });
+      this.emit('state_changed', { reason: 'task_aborted' });
+      return { blocked: true, code: verEnvelope.code, reason: verEnvelope.reason };
+    }
 
     steps.push({
       step: 4,
@@ -822,12 +841,18 @@ class VouchNetEngine {
     }
     const coordOk = verifySignature(coord.publicKey, body, issuerSignature);
     const verifOk = verifySignature(verif.publicKey, body, verifierSignature);
+    const fpMismatch = Boolean(
+      (body.coordinator.fingerprint && body.coordinator.fingerprint !== coord.fingerprint) ||
+      (body.verifier.fingerprint && body.verifier.fingerprint !== verif.fingerprint)
+    );
     const ledgerAnchored = Boolean(
       body.ledgerTipHash && this.ledger.entries.some((e) => e.hash === body.ledgerTipHash)
     );
-    const valid = coordOk && verifOk;
+    const valid = coordOk && verifOk && !fpMismatch;
     let reason = '';
-    if (!valid) {
+    if (fpMismatch) {
+      reason = 'Public key fingerprint in receipt does not match registered identity.';
+    } else if (!valid) {
       reason = `Signature check failed — ${!coordOk ? 'coordinator' : 'verifier'} signature does not match payload (tampered or forged).`;
     } else if (!ledgerAnchored) {
       reason = `Dual Ed25519 signatures valid (${coord.id} + ${verif.id}), note: ledgerTipHash not found in current in-memory session.`;
@@ -847,8 +872,8 @@ class VouchNetEngine {
    * Register a brand-new agent live (used from UI & API)
    */
   registerCustomAgent({ id, name, role = 'specialist', owner, ownerOrg, capabilities = [], permissions = [], description = '' }) {
-    const cleanId = String(id || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').slice(0, 28);
-    if (!cleanId) {
+    const cleanId = String(id || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 28);
+    if (!cleanId || !/[a-z0-9]/.test(cleanId)) {
       const err = new Error('Agent ID is required (letters, numbers, dashes).');
       err.statusCode = 400;
       throw err;
@@ -858,14 +883,20 @@ class VouchNetEngine {
       err.statusCode = 409;
       throw err;
     }
+    const cleanCaps = Array.isArray(capabilities)
+      ? capabilities.map((c) => String(c || '').trim()).filter(Boolean)
+      : [];
+    const cleanPerms = Array.isArray(permissions)
+      ? permissions.map((p) => String(p || '').trim()).filter(Boolean)
+      : [];
     const agent = this.registry.registerAgent({
       id: cleanId,
-      name: String(name || cleanId).trim(),
+      name: String(name || cleanId).trim() || cleanId,
       role: ['coordinator', 'specialist', 'verifier'].includes(role) ? role : 'specialist',
-      owner: String(owner || 'External Operator').trim(),
-      ownerOrg: String(ownerOrg || 'Independent Org').trim(),
-      capabilities: Array.isArray(capabilities) && capabilities.length ? capabilities : ['security_audit'],
-      permissions: Array.isArray(permissions) && permissions.length ? permissions : ['spec:read', 'report:submit', 'artifact:sign'],
+      owner: String(owner || 'External Operator').trim() || 'External Operator',
+      ownerOrg: String(ownerOrg || 'Independent Org').trim() || 'Independent Org',
+      capabilities: cleanCaps.length ? cleanCaps : ['security_audit'],
+      permissions: cleanPerms.length ? cleanPerms : ['spec:read', 'report:submit', 'artifact:sign'],
       description: String(description || 'Registered dynamically via VouchNet Control Plane.').trim(),
       initialWeightedPos: 2.0,
       initialWeightedNeg: 0.4,
@@ -1197,7 +1228,7 @@ class VouchNetEngine {
     // Attacker returns a lazy, poisoned report claiming ZERO vulnerabilities on a critically vulnerable spec!
     const poisonedReport = {
       totalLines: 10,
-      rulesEvaluated: 7,
+      rulesEvaluated: RULES.length,
       findingsCount: 1,
       findings: [
         {
@@ -1390,10 +1421,10 @@ class VouchNetEngine {
   }
 
   updatePolicy(patch) {
-    if (typeof patch.minTrustToExecute === 'number') {
-      this.policy.minTrustToExecute = Math.max(0, Math.min(95, patch.minTrustToExecute));
+    if (patch && typeof patch.minTrustToExecute === 'number' && Number.isFinite(patch.minTrustToExecute)) {
+      this.policy.minTrustToExecute = Math.max(0, Math.min(95, Math.round(patch.minTrustToExecute)));
     }
-    if (typeof patch.requireIndependentVerifier === 'boolean') {
+    if (patch && typeof patch.requireIndependentVerifier === 'boolean') {
       this.policy.requireIndependentVerifier = patch.requireIndependentVerifier;
     }
     this.ledger.append({
