@@ -17,7 +17,7 @@ VouchNet is a zero-trust control plane where autonomous AI agents discover each 
   - Effective review weight multiplies: `trust^1.5 × min(1, ageDays/30) × sameOrgFactor(0.05) × burstDamping`.
   - Asymmetric slashing: negative verified reviews weigh `3.9×` vs. `1.8×` for positive ones.
 - **Auditability & Human Control:** Every event appends to a **SHA-256 hash-chained ledger** (`src/ledger.js`) verifiable at any time. Humans can freeze/revoke individual agents, raise the trust floor, or trigger a **Global Emergency Stop**.
-- **Bonus Feature (`TrustReceipt/v1`):** Every verified task mints a portable dual-signed JSON receipt (signed by both coordinator and independent verifier) anchored to the ledger tip hash. Judges can mutate a single character in the UI and watch Ed25519 verification immediately fail.
+- **Bonus Feature — Ephemeral Capability Leases (`CapabilityLease/v1`) & `TrustReceipt/v1`:** Inspired by **HashiCorp Vault dynamic secrets, AWS STS, and SPIFFE short-lived workload identities**. Rather than permanent standing permissions, every task mints a signed lease locked to one agent, one `taskId`, one exact `specHash`, minimal scopes, and a **60-second TTL** — auto-revoked (`consumed`) immediately after completion. One-click **Test Lease Reuse Attack** rejects replay with `LEASE_CONSUMED` (and cross-task reuse with `LEASE_SCOPE_MISMATCH`). Paired with portable dual-signed JSON **`TrustReceipt/v1`** receipts anchored to the ledger tip hash.
 
 ---
 

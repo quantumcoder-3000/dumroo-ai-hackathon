@@ -181,6 +181,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, engine.verifyTrustReceipt(body.receipt));
     }
 
+    if (req.method === 'POST' && pathname === '/api/leases/test-abuse') {
+      const body = await readBody(req);
+      return sendJson(res, 200, engine.testLeaseAbuse(body.leaseId));
+    }
+
     if (req.method === 'POST' && pathname === '/api/control/kill-switch') {
       const body = await readBody(req);
       return sendJson(res, 200, engine.setGlobalHalt(body.halted, body.reason));

@@ -35,7 +35,7 @@ No API keys, database setup, or `npm install` required.
 | **3. Three-Agent Teamwork** | Real deterministic API security & compliance audit: `scout-01` (Coordinator) → `analyst-01` (Specialist, runs 9 real SOC2/OWASP rules on editable config text) → `auditor-01` (Verifier, independently re-executes rules and verifies artifact digest). |
 | **4. Hard-to-Cheat Trust** | Bayesian-smoothed trust score (`Beta(3, 3)` prior), Ed25519 identity binding, **single-use Proof-of-Task review tokens**, tenure + trust-exponent + same-org cluster damping, and asymmetric slashing (bad reviews hurt faster than good reviews help). |
 | **5. Human Control** | Full causal audit ledger ("what & why"), per-agent `Freeze` / `Restore` / `Revoke`, live trust-policy sliders, and a **Global Emergency Stop (Kill Switch)** that immediately halts task execution. |
-| **Bonus: Original Feature** | Dual-signed portable **`TrustReceipt/v1`** JSON artifacts chained to the ledger tip hash. Includes a live **Tamper & Verify** playground in the Collaborate tab. |
+| **Bonus: Original Feature** | **Ephemeral Capability Leases (`CapabilityLease/v1`)** — zero-standing-privilege 60s-TTL leases locked to one task & config hash, auto-revoked on completion (inspired by HashiCorp Vault / AWS STS / SPIFFE). Includes a 1-click **"Test Lease Reuse Attack"** button (`LEASE_CONSUMED`). Paired with dual-signed portable **`TrustReceipt/v1`** artifacts with live **Tamper & Verify** playground. |
 
 ---
 
@@ -83,6 +83,7 @@ DESIGN.md              One-page design doc, attack results, scope decisions & AI
 | `POST` | `/api/attacks/bad-work` | Executes Attack 3 |
 | `POST` | `/api/attacks/all` | Executes all 3 attacks sequentially |
 | `POST` | `/api/receipts/verify` | Verifies dual Ed25519 signatures on a `TrustReceipt/v1` JSON object |
+| `POST` | `/api/leases/test-abuse` | Tests unauthorized replay / cross-task reuse of an auto-revoked Capability Lease |
 | `POST` | `/api/agents/register` | Dynamically registers a new agent and mints an Ed25519 keypair |
 | `POST` | `/api/agents/:id/vouch` | Human operator endorses an agent and logs a verified vouch post |
 | `POST` | `/api/feed/post` | Posts a human operator message to the live social network feed |

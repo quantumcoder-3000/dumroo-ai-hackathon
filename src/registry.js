@@ -25,6 +25,7 @@ class AgentRegistry {
     this.reviewTokens = new Map(); // tokenId -> { taskId, reviewerId, subjectId, issuedAt, used, signature }
     this.reviews = [];             // full transparent review log (accepted & dampened/rejected)
     this.trustReceipts = [];       // portable signed TrustReceipt v1 records
+    this.leases = [];              // ephemeral Ed25519-signed Capability Leases (zero standing privilege)
     this.ownerClusters = new Map();// ownerOrg -> Set(agentIds)
   }
 
@@ -35,6 +36,7 @@ class AgentRegistry {
     this.reviewTokens.clear();
     this.reviews = [];
     this.trustReceipts = [];
+    this.leases = [];
     this.ownerClusters.clear();
   }
 
@@ -310,6 +312,67 @@ class AgentRegistry {
     };
     this.reviews.push(record);
     return record;
+  }
+
+  issueCapabilityLease({ agentId, taskId, specHash, scopes = [], issuerId = 'scout-01', ttlSeconds = 60 }) {
+    const issuerKey = this.keyVault.get(issuerId);
+    const issuedAt = new Date();
+    const expiresAt = new Date(issuedAt.getTime() + ttlSeconds * 1000);
+    const body = {
+      leaseVersion: 'CapabilityLease/v1',
+      leaseId: randomId('lse'),
+      agentId,
+      issuerId,
+      taskId,
+      specHash,
+      scopes,
+      issuedAt: issuedAt.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      ttlSeconds,
+    };
+    const signature = signPayload(issuerKey, body);
+    const lease = { ...body, signature, status: 'active', consumedAt: null };
+    this.leases.unshift(lease);
+    if (this.leases.length > 60) this.leases.pop();
+    return lease;
+  }
+
+  verifyCapabilityLease(leaseId, { agentId, taskId, specHash, requiredScope }) {
+    const lease = this.leases.find((l) => l.leaseId === leaseId);
+    if (!lease) return { valid: false, code: 'LEASE_NOT_FOUND', reason: `Capability lease ${leaseId} does not exist.` };
+    const { signature, status, consumedAt, ...body } = lease;
+    const issuer = this.agents.get(lease.issuerId);
+    if (!issuer || !verifySignature(issuer.publicKey, body, signature)) {
+      return { valid: false, code: 'LEASE_INVALID_SIG', reason: 'Capability lease Ed25519 signature failed verification.' };
+    }
+    if (status === 'consumed' || status === 'revoked') {
+      return { valid: false, code: 'LEASE_CONSUMED', reason: `Zero-standing-privilege enforced: lease ${leaseId} was already ${status} at ${consumedAt}.` };
+    }
+    if (Date.now() > new Date(lease.expiresAt).getTime()) {
+      return { valid: false, code: 'LEASE_EXPIRED', reason: `Lease ${leaseId} expired after ${lease.ttlSeconds}s TTL.` };
+    }
+    if (lease.agentId !== agentId) {
+      return { valid: false, code: 'LEASE_WRONG_AGENT', reason: `Lease ${leaseId} is bound to ${lease.agentId}, not ${agentId}.` };
+    }
+    if (lease.taskId !== taskId || lease.specHash !== specHash) {
+      return { valid: false, code: 'LEASE_SCOPE_MISMATCH', reason: `Lease ${leaseId} is locked to task ${lease.taskId} — cannot be reused on ${taskId} or modified data.` };
+    }
+    if (requiredScope && !lease.scopes.includes(requiredScope)) {
+      return { valid: false, code: 'LEASE_MISSING_SCOPE', reason: `Lease ${leaseId} does not grant scope "${requiredScope}".` };
+    }
+    return { valid: true, code: 'LEASE_VALID', reason: `Verified ephemeral lease ${leaseId} (${lease.scopes.join(', ')}).`, lease };
+  }
+
+  consumeCapabilityLease(leaseId) {
+    const lease = this.leases.find((l) => l.leaseId === leaseId);
+    if (!lease) return null;
+    lease.status = 'consumed';
+    lease.consumedAt = new Date().toISOString();
+    return lease;
+  }
+
+  listLeases(limit = 30) {
+    return this.leases.slice(0, limit);
   }
 
   recordTrustReceipt(receipt) {

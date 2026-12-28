@@ -506,14 +506,35 @@ class VouchNetEngine {
       signer: { privateKey: this.registry.getPrivateKey('scout-01') },
     });
 
-    // Step 3: Specialist executes real deterministic analysis & signs envelope
+    // Step 3: Issue Ephemeral Capability Lease (zero standing privilege!) then execute
+    const specHash = sha256Hex(specText);
+    const specialistLease = this.registry.issueCapabilityLease({
+      agentId: specialistId,
+      taskId,
+      specHash,
+      scopes: ['spec:read', 'report:submit'],
+      issuerId: 'scout-01',
+      ttlSeconds: 60,
+    });
+    const leaseCheck = this.registry.verifyCapabilityLease(specialistLease.leaseId, {
+      agentId: specialistId,
+      taskId,
+      specHash,
+      requiredScope: 'report:submit',
+    });
+    if (!leaseCheck.valid) {
+      return { blocked: true, code: leaseCheck.code, reason: leaseCheck.reason };
+    }
+
     const report = analyzeSpec(specText);
     const specEnvelope = this.registry.signEnvelope(specialistId, 'SUBMIT_ANALYSIS', {
       taskId,
+      leaseId: specialistLease.leaseId,
       artifactDigest: report.artifactDigest,
       findingsCount: report.findingsCount,
     });
     const specSigCheck = this.registry.verifyEnvelope(specEnvelope);
+    this.registry.consumeCapabilityLease(specialistLease.leaseId);
 
     steps.push({
       step: 3,
@@ -521,7 +542,7 @@ class VouchNetEngine {
       agentId: specialistId,
       status: 'verified',
       title: `Scanned ${report.totalLines} lines · found ${report.findingsCount} issue(s) · grade ${report.riskGrade}`,
-      detail: `Signed artifact digest ${report.artifactDigest.slice(0, 16)}… with Ed25519 key (${specSigCheck.agent.fingerprint}).`,
+      detail: `Executed under ephemeral lease ${specialistLease.leaseId} (60s TTL, auto-revoked after completion) & signed digest ${report.artifactDigest.slice(0, 14)}… (${specSigCheck.agent.fingerprint}).`,
       signature: specEnvelope.signature.slice(0, 32) + '…',
       timestamp: new Date().toISOString(),
     });
@@ -638,6 +659,7 @@ class VouchNetEngine {
       verification,
       reviews: [rev1, rev2],
       receipt,
+      lease: this.registry.leases.find((l) => l.leaseId === specialistLease.leaseId),
       steps,
     };
     this.tasks.unshift(taskRecord);
@@ -1191,6 +1213,47 @@ class VouchNetEngine {
     return [a1, a2, a3];
   }
 
+  /**
+   * BONUS FEATURE DEMO: Attempt to reuse a consumed/expired Capability Lease on another task.
+   */
+  testLeaseAbuse(leaseId = null) {
+    const targetLease = leaseId
+      ? this.registry.leases.find((l) => l.leaseId === leaseId)
+      : this.registry.leases[0];
+    if (!targetLease) {
+      return { blocked: false, reason: 'Run at least one 3-agent task first to mint a Capability Lease.' };
+    }
+    const checkConsumed = this.registry.verifyCapabilityLease(targetLease.leaseId, {
+      agentId: targetLease.agentId,
+      taskId: targetLease.taskId,
+      specHash: targetLease.specHash,
+      requiredScope: 'report:submit',
+    });
+    const checkWrongTask = this.registry.verifyCapabilityLease(targetLease.leaseId, {
+      agentId: targetLease.agentId,
+      taskId: 'tsk_hijacked_other',
+      specHash: sha256Hex('other-secret-config'),
+      requiredScope: 'report:submit',
+    });
+    this.ledger.append({
+      type: 'LEASE_ABUSE_BLOCKED',
+      actorId: targetLease.agentId,
+      severity: 'warn',
+      summary: `Blocked unauthorized reuse of ephemeral lease ${targetLease.leaseId}`,
+      reason: `Zero-standing-privilege policy rejected replay (${checkConsumed.code}). Even if active, lease is cryptographically locked to task ${targetLease.taskId} only.`,
+      payload: { leaseId: targetLease.leaseId, checkConsumed, checkWrongTask },
+    });
+    this.emit('state_changed', { reason: 'lease_abuse_blocked' });
+    return {
+      blocked: !checkConsumed.valid,
+      leaseId: targetLease.leaseId,
+      agentId: targetLease.agentId,
+      originalTaskId: targetLease.taskId,
+      replayCheck: checkConsumed,
+      crossTaskCheck: checkWrongTask,
+    };
+  }
+
   setGlobalHalt(halted, reason = '') {
     this.policy.globalHalted = Boolean(halted);
     this.ledger.append({
@@ -1265,6 +1328,7 @@ class VouchNetEngine {
       attacks: this.attacks,
       reviews: this.registry.listReviews(60),
       receipts: this.registry.listTrustReceipts(),
+      leases: this.registry.listLeases(30),
       posts: this.posts,
       ledger: this.ledger.list(120),
     };

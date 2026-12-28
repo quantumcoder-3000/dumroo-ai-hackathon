@@ -109,4 +109,11 @@ assert.ok(engine.posts.length >= 6, 'Feed should contain starter posts + task/at
 assert.ok(vouch.delta.after > vouch.delta.before, 'Operator vouch should increase trust score');
 console.log(`PASS · Feed active (${engine.posts.length} threads); vouched analyst-02 ${vouch.delta.before} → ${vouch.delta.after}`);
 
-console.log('\nALL 9 CHECKS PASSED.\n');
+divider('10. Ephemeral Capability Lease (Zero-Standing-Privilege)');
+assert.ok(task.lease && task.lease.status === 'consumed', 'Task lease should be auto-consumed after completion');
+const abuse = engine.testLeaseAbuse(task.lease.leaseId);
+assert.strictEqual(abuse.blocked, true, 'Reusing a consumed lease must be blocked');
+assert.strictEqual(abuse.replayCheck.code, 'LEASE_CONSUMED');
+console.log(`PASS · Lease ${task.lease.leaseId} auto-revoked; reuse blocked (${abuse.replayCheck.code})`);
+
+console.log('\nALL 10 CHECKS PASSED.\n');

@@ -18,6 +18,7 @@ const state = {
   tamperSimResult: null,
   receiptVerifyText: '',
   receiptVerifyResult: null,
+  leaseAbuseResult: null,
   receiptTamperedOnce: false,
   chainVerifiedClick: false,
   inspectedAgentId: null,
@@ -990,6 +991,38 @@ function renderCollaborate() {
           </div>
         </div>
 
+        ${activeTask.lease ? `
+        <div class="card" id="lease-card">
+          <div class="card-header" style="flex-wrap:wrap">
+            <div>
+              <h2 class="card-title">Zero-Standing-Privilege · Ephemeral Capability Lease (<span class="mono">${esc(activeTask.lease.leaseId)}</span>)</h2>
+              <p class="card-desc">Inspired by Vault/SPIFFE dynamic credentials: access is locked to one task, one config hash &amp; 60s TTL, then auto-revoked</p>
+            </div>
+            <button class="btn btn-danger-outline btn-sm" id="test-lease-abuse-btn">Test Lease Reuse Attack</button>
+          </div>
+          <div class="card-body">
+            <div class="three-col">
+              <div class="flow-box">
+                <div class="k">Bound Agent &amp; Scopes</div>
+                <div class="v mono">${esc(activeTask.lease.agentId)}<br/>${esc(activeTask.lease.scopes.join(', '))}</div>
+              </div>
+              <div class="flow-box">
+                <div class="k">Locked Task &amp; Config Hash</div>
+                <div class="v mono">${esc(activeTask.lease.taskId)}<br/>sha256:${esc(activeTask.lease.specHash.slice(0, 14))}…</div>
+              </div>
+              <div class="flow-box">
+                <div class="k">Lifecycle Status</div>
+                <div class="v"><span class="pill pill-warn">${esc(activeTask.lease.status)}</span> · auto-revoked on completion (${activeTask.lease.ttlSeconds}s max TTL)</div>
+              </div>
+            </div>
+            ${state.leaseAbuseResult && state.leaseAbuseResult.leaseId === activeTask.lease.leaseId ? `
+              <div class="tamper-box" style="margin-top:12px">
+                <strong>Blocked unauthorized lease reuse (${esc(state.leaseAbuseResult.replayCheck.code)}):</strong>
+                ${esc(state.leaseAbuseResult.replayCheck.reason)}
+              </div>` : ''}
+          </div>
+        </div>` : ''}
+
         <div class="card" id="receipt-card">
           <div class="card-header" style="flex-wrap:wrap">
             <div>
@@ -1072,6 +1105,19 @@ function renderCollaborate() {
       renderCollaborate();
     };
   });
+
+  const leaseBtn = el.querySelector('#test-lease-abuse-btn');
+  if (leaseBtn && activeTask && activeTask.lease) {
+    leaseBtn.onclick = async () => {
+      const { body } = await api('/api/leases/test-abuse', {
+        method: 'POST',
+        body: JSON.stringify({ leaseId: activeTask.lease.leaseId }),
+      });
+      state.leaseAbuseResult = body;
+      toast(`Blocked lease reuse: ${body.replayCheck.code}`, 'error');
+      await loadState();
+    };
+  }
 
   const rInput = el.querySelector('#receipt-json');
   if (rInput && activeTask) {
@@ -1703,6 +1749,7 @@ document.getElementById('reset-btn').onclick = async () => {
   state.selectedTaskId = null;
   state.receiptVerifyResult = null;
   state.receiptVerifyText = '';
+  state.leaseAbuseResult = null;
   state.receiptTamperedOnce = false;
   state.chainVerifiedClick = false;
   state.tamperSimResult = null;
