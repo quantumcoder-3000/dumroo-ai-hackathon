@@ -86,8 +86,9 @@ def make_title_slide(out_path):
         cx += tw + 44
 
     draw.line([72, 595, W - 72, 595], fill=(30, 38, 51), width=1)
-    draw.text((72, 616), "Zero external dependencies  ·  Node.js >= 18  ·  11/11 automated checks passing", font=f_meta, fill=(122, 134, 153))
-    draw.text((W - 72, 616), "github.com/quantumcoder-3000/dumroo-ai-hackathon", font=f_meta, fill=(45, 212, 191), anchor="ra")
+    draw.text((72, 600), "Zero external dependencies  ·  Node.js >= 18  ·  11/11 automated checks passing", font=f_meta, fill=(122, 134, 153))
+    draw.text((72, 630), "Live: dumroo-ai-hackathon-h2d5e1rk5-la-pulga1.vercel.app", font=f_meta, fill=(45, 212, 191))
+    draw.text((W - 72, 630), "github.com/quantumcoder-3000/dumroo-ai-hackathon", font=f_meta, fill=(148, 163, 184), anchor="ra")
     img.save(out_path)
 
 
@@ -109,7 +110,8 @@ def make_end_slide(out_path):
     draw.text((72, 466), "•  All 3 attacks runnable in 1 click or via npm run attacks", font=f_meta, fill=(203, 213, 225))
     draw.text((72, 502), "•  Unique Bonus: Ephemeral Capability Leases + Dual-Signed TrustReceipt/v1", font=f_meta, fill=(203, 213, 225))
     draw.text((72, 538), "•  Full Proposal PDF, README & AI Log included in repo", font=f_meta, fill=(203, 213, 225))
-    draw.text((72, 622), "github.com/quantumcoder-3000/dumroo-ai-hackathon", font=f_meta, fill=(45, 212, 191))
+    draw.text((72, 598), "Live: https://dumroo-ai-hackathon-h2d5e1rk5-la-pulga1.vercel.app", font=f_meta, fill=(45, 212, 191))
+    draw.text((72, 630), "Repo: https://github.com/quantumcoder-3000/dumroo-ai-hackathon", font=f_meta, fill=(148, 163, 184))
     img.save(out_path)
 
 

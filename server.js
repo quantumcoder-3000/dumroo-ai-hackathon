@@ -80,7 +80,7 @@ function serveStatic(reqPath, res) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
@@ -220,8 +220,14 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     return sendJson(res, err.statusCode || 500, { error: err.message || 'Internal Server Error' });
   }
-});
+};
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n  VouchNet Control Plane live at http://localhost:${PORT}\n`);
-});
+const server = http.createServer(handler);
+
+if (require.main === module) {
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`\n  VouchNet Control Plane live at http://localhost:${PORT}\n`);
+  });
+}
+
+module.exports = handler;
