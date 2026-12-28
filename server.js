@@ -118,6 +118,16 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, engine.ledger.verifyIntegrity());
     }
 
+    if (req.method === 'POST' && pathname === '/api/ledger/tamper-sim') {
+      return sendJson(res, 200, engine.simulateLedgerTamper());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/agents/register') {
+      const body = await readBody(req);
+      const agent = engine.registerCustomAgent(body);
+      return sendJson(res, 201, agent);
+    }
+
     if (req.method === 'POST' && pathname === '/api/tasks/run') {
       const body = await readBody(req);
       const result = engine.runCollaborativeTask({
@@ -181,7 +191,7 @@ const server = http.createServer(async (req, res) => {
 
     return serveStatic(pathname, res);
   } catch (err) {
-    return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
+    return sendJson(res, err.statusCode || 500, { error: err.message || 'Internal Server Error' });
   }
 });
 

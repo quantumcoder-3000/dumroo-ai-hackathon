@@ -99,13 +99,29 @@ class AgentRegistry {
   getPublicAgent(id) {
     const a = this.agents.get(id);
     if (!a) return null;
-    return { ...a, trustHistory: [...a.trustHistory] };
+    const pos = Number((a.weightedPos || 0).toFixed(2));
+    const neg = Number((a.weightedNeg || 0).toFixed(2));
+    const pen = Number((a.penaltyPoints || 0).toFixed(2));
+    const baseScore = Number((((PRIOR_POS + pos) / (PRIOR_POS + PRIOR_NEG + pos + neg)) * 100).toFixed(1));
+    return {
+      ...a,
+      trustHistory: [...a.trustHistory],
+      scoreBreakdown: {
+        priorPos: PRIOR_POS,
+        priorNeg: PRIOR_NEG,
+        weightedPos: pos,
+        weightedNeg: neg,
+        baseScore,
+        penaltyPoints: pen,
+        finalScore: a.trustScore,
+      },
+    };
   }
 
   listAgents({ includeAdversarial = true } = {}) {
     return Array.from(this.agents.values())
       .filter((a) => includeAdversarial || !a.isAdversarial)
-      .map((a) => ({ ...a, trustHistory: [...a.trustHistory] }));
+      .map((a) => this.getPublicAgent(a.id));
   }
 
   getPrivateKey(id) {
@@ -158,7 +174,11 @@ class AgentRegistry {
 
   setAgentStatus(id, status, reason = '') {
     const agent = this.agents.get(id);
-    if (!agent) throw new Error(`Unknown agent: ${id}`);
+    if (!agent) {
+      const err = new Error(`Unknown agent: ${id}`);
+      err.statusCode = 404;
+      throw err;
+    }
     agent.status = status;
     agent.statusReason = reason || null;
     agent.lastActiveAt = new Date().toISOString();

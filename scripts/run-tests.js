@@ -73,9 +73,31 @@ assert.strictEqual(haltedRun.code, 'GLOBAL_HALT');
 engine.setGlobalHalt(false, 'Resume after test');
 console.log('PASS · Kill switch blocked task execution immediately and resumed cleanly');
 
-divider('7. Audit Ledger SHA-256 Hash-Chain Integrity');
+divider('7. Audit Ledger SHA-256 Hash-Chain Integrity & Tamper Sim');
 const integrity = engine.ledger.verifyIntegrity();
 assert.strictEqual(integrity.valid, true, 'Ledger chain must be valid');
-console.log(`PASS · Verified ${integrity.count} chained entries (tip ${integrity.tipHash.slice(0, 16)}…)`);
+const sim = engine.simulateLedgerTamper();
+assert.strictEqual(sim.simulated, true);
+assert.strictEqual(sim.liveLedgerStillValid, true, 'Tamper sim must be non-destructive');
+assert.ok(sim.detected && sim.detected.brokenAt >= 0, 'Tamper sim must detect modified entry');
+console.log(`PASS · Verified ${integrity.count} chained entries; tamper sim caught entry #${sim.detected.brokenAt}`);
 
-console.log('\nALL 7 CHECKS PASSED.\n');
+divider('8. Dynamic Agent Registration & Enriched Rules');
+const newAgent = engine.registerCustomAgent({
+  id: 'sentinel-03',
+  name: 'Sentinel Edge',
+  role: 'specialist',
+  owner: 'Priya Nair',
+  ownerOrg: 'Meridian Sec',
+  capabilities: ['security_audit'],
+});
+assert.ok(newAgent.fingerprint, 'New agent should receive Ed25519 fingerprint');
+const evalTask = engine.runCollaborativeTask({
+  customTitle: 'Dynamic Eval Check',
+  customSpec: 'handler: eval(req.body.code)\ntoken: "super_secret_bearer_token_12345"',
+});
+assert.ok(evalTask.report.findings.some((f) => f.ruleId === 'SEC-008'), 'Should detect SEC-008 eval()');
+assert.ok(evalTask.report.findings.some((f) => f.ruleId === 'SEC-009'), 'Should detect SEC-009 token leak');
+console.log(`PASS · Registered ${newAgent.id} (${newAgent.fingerprint}); caught SEC-008 & SEC-009 live`);
+
+console.log('\nALL 8 CHECKS PASSED.\n');

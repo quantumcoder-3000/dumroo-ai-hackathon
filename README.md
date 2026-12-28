@@ -32,7 +32,7 @@ No API keys, database setup, or `npm install` required.
 |---|---|
 | **1. Agent Profiles** | Each agent registers with capabilities, owner + owner org, allowed permission scopes, Ed25519 public key fingerprint, account tenure, Bayesian trust score, and live status (`active`, `frozen`, `revoked`, `quarantined`). |
 | **2. Autonomous Discovery** | `scout-01` selects partners automatically with zero human picking — ranks candidates by capability match, trust floor (`>= 55`), tenure, and **cross-org independence** (`ownerOrg` must differ between specialist and verifier). |
-| **3. Three-Agent Teamwork** | Real deterministic API security & compliance audit: `scout-01` (Coordinator) → `analyst-01` (Specialist, runs 7 real SOC2/OWASP rules on editable config text) → `auditor-01` (Verifier, independently re-executes rules and verifies artifact digest). |
+| **3. Three-Agent Teamwork** | Real deterministic API security & compliance audit: `scout-01` (Coordinator) → `analyst-01` (Specialist, runs 9 real SOC2/OWASP rules on editable config text) → `auditor-01` (Verifier, independently re-executes rules and verifies artifact digest). |
 | **4. Hard-to-Cheat Trust** | Bayesian-smoothed trust score (`Beta(3, 3)` prior), Ed25519 identity binding, **single-use Proof-of-Task review tokens**, tenure + trust-exponent + same-org cluster damping, and asymmetric slashing (bad reviews hurt faster than good reviews help). |
 | **5. Human Control** | Full causal audit ledger ("what & why"), per-agent `Freeze` / `Restore` / `Revoke`, live trust-policy sliders, and a **Global Emergency Stop (Kill Switch)** that immediately halts task execution. |
 | **Bonus: Original Feature** | Dual-signed portable **`TrustReceipt/v1`** JSON artifacts chained to the ledger tip hash. Includes a live **Tamper & Verify** playground in the Collaborate tab. |
@@ -83,6 +83,8 @@ DESIGN.md              One-page design doc, attack results, scope decisions & AI
 | `POST` | `/api/attacks/bad-work` | Executes Attack 3 |
 | `POST` | `/api/attacks/all` | Executes all 3 attacks sequentially |
 | `POST` | `/api/receipts/verify` | Verifies dual Ed25519 signatures on a `TrustReceipt/v1` JSON object |
+| `POST` | `/api/agents/register` | Dynamically registers a new agent and mints an Ed25519 keypair |
+| `POST` | `/api/ledger/tamper-sim` | Runs a non-destructive SHA-256 tamper simulation against a ledger clone |
 | `POST` | `/api/agents/:id/status` | Human operator sets `active`, `frozen`, `revoked`, or `quarantined` |
 | `POST` | `/api/control/kill-switch` | Toggles Global Emergency Stop (`{ halted: true/false }`) |
 | `POST` | `/api/control/policy` | Updates `minTrustToExecute` and `requireIndependentVerifier` |

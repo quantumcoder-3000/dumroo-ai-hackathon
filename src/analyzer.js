@@ -69,6 +69,24 @@ const RULES = [
     remediation: 'Enforce TLS 1.3 (HTTPS) with HSTS on all external service connections.',
     complianceRef: 'SOC2 CC6.7',
   },
+  {
+    id: 'SEC-008',
+    title: 'Unsafe Dynamic Code Execution',
+    severity: 'critical',
+    category: 'Injection',
+    pattern: /\b(eval\s*\(|new\s+Function\s*\(|exec\s*\(\s*req\.|child_process\.exec)/i,
+    remediation: 'Remove dynamic code evaluation; use strict allowlisted parsers or sandboxed workers.',
+    complianceRef: 'OWASP API8 / CWE-94',
+  },
+  {
+    id: 'SEC-009',
+    title: 'Permissive Credential or Token Leakage',
+    severity: 'high',
+    category: 'Secrets Management',
+    pattern: /(bearer\s+[A-Za-z0-9._-]{12,}|token\s*[:=]\s*["'][^"']{8,}["']|private[_-]?key\s*[:=]\s*["'][^"']+["'])/i,
+    remediation: 'Strip static bearer tokens from configs; issue short-lived scoped credentials via workload identity.',
+    complianceRef: 'SOC2 CC6.1',
+  },
 ];
 
 const SEVERITY_WEIGHT = { critical: 28, high: 18, medium: 10, low: 4 };

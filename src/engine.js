@@ -434,6 +434,7 @@ class VouchNetEngine {
 
   /**
    * Verify any TrustReceipt JSON (including user-tampered JSON from the UI!)
+   * Also checks whether ledgerTipHash actually exists in the live AuditLedger.
    */
   verifyTrustReceipt(receipt) {
     if (!receipt || typeof receipt !== 'object') {
@@ -450,13 +451,111 @@ class VouchNetEngine {
     }
     const coordOk = verifySignature(coord.publicKey, body, issuerSignature);
     const verifOk = verifySignature(verif.publicKey, body, verifierSignature);
+    const ledgerAnchored = Boolean(
+      body.ledgerTipHash && this.ledger.entries.some((e) => e.hash === body.ledgerTipHash)
+    );
+    const valid = coordOk && verifOk;
+    let reason = '';
+    if (!valid) {
+      reason = `Signature check failed — ${!coordOk ? 'coordinator' : 'verifier'} signature does not match payload (tampered or forged).`;
+    } else if (!ledgerAnchored) {
+      reason = `Dual Ed25519 signatures valid (${coord.id} + ${verif.id}), note: ledgerTipHash not found in current in-memory session.`;
+    } else {
+      reason = `Dual Ed25519 signatures valid (${coord.id} + ${verif.id}) and anchored to live SHA-256 ledger.`;
+    }
     return {
-      valid: coordOk && verifOk,
+      valid,
       coordinatorSignatureValid: coordOk,
       verifierSignatureValid: verifOk,
-      reason: coordOk && verifOk
-        ? `Dual Ed25519 signatures valid (${coord.id} + ${verif.id}). Artifact digest intact.`
-        : `Signature check failed — ${!coordOk ? 'coordinator' : 'verifier'} signature does not match payload (tampered or forged).`,
+      ledgerAnchored,
+      reason,
+    };
+  }
+
+  /**
+   * Register a brand-new agent live (used from UI & API)
+   */
+  registerCustomAgent({ id, name, role = 'specialist', owner, ownerOrg, capabilities = [], permissions = [], description = '' }) {
+    const cleanId = String(id || '').trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-').slice(0, 28);
+    if (!cleanId) {
+      const err = new Error('Agent ID is required (letters, numbers, dashes).');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (this.registry.agents.has(cleanId)) {
+      const err = new Error(`Agent "${cleanId}" already exists.`);
+      err.statusCode = 409;
+      throw err;
+    }
+    const agent = this.registry.registerAgent({
+      id: cleanId,
+      name: String(name || cleanId).trim(),
+      role: ['coordinator', 'specialist', 'verifier'].includes(role) ? role : 'specialist',
+      owner: String(owner || 'External Operator').trim(),
+      ownerOrg: String(ownerOrg || 'Independent Org').trim(),
+      capabilities: Array.isArray(capabilities) && capabilities.length ? capabilities : ['security_audit'],
+      permissions: Array.isArray(permissions) && permissions.length ? permissions : ['spec:read', 'report:submit', 'artifact:sign'],
+      description: String(description || 'Registered dynamically via VouchNet Control Plane.').trim(),
+      initialWeightedPos: 2.0,
+      initialWeightedNeg: 0.4,
+      accountAgeDays: 14,
+      isAdversarial: false,
+    });
+    this.ledger.append({
+      type: 'AGENT_REGISTERED',
+      actorId: 'human-operator',
+      targetId: agent.id,
+      severity: 'info',
+      summary: `Registered new agent ${agent.id} (${agent.ownerOrg})`,
+      reason: `Minted Ed25519 keypair (${agent.fingerprint}) with role "${agent.role}" and capabilities: ${agent.capabilities.join(', ')}.`,
+      payload: { id: agent.id, role: agent.role, ownerOrg: agent.ownerOrg, capabilities: agent.capabilities, fingerprint: agent.fingerprint },
+    });
+    this.emit('state_changed', { reason: 'agent_registered', agentId: agent.id });
+    return agent;
+  }
+
+  /**
+   * Non-destructive SHA-256 tamper simulation: clones ledger, flips 1 field in an entry,
+   * verifies the clone fails cleanly, and returns the exact mismatch proof.
+   */
+  simulateLedgerTamper() {
+    if (this.ledger.entries.length === 0) {
+      return { simulated: false, reason: 'Ledger is empty.' };
+    }
+    const targetIdx = Math.min(1, this.ledger.entries.length - 1);
+    const cloned = JSON.parse(JSON.stringify(this.ledger.entries));
+    const originalSummary = cloned[targetIdx].summary;
+    const originalHash = cloned[targetIdx].hash;
+    cloned[targetIdx].summary = `${originalSummary} [TAMPERED BY ATTACKER]`;
+
+    let detected = null;
+    for (let i = 0; i < cloned.length; i++) {
+      const e = cloned[i];
+      const expectedPrev = i === 0 ? '0'.repeat(64) : cloned[i - 1].hash;
+      if (e.prevHash !== expectedPrev) {
+        detected = { brokenAt: i, reason: `prevHash mismatch at entry #${i}` };
+        break;
+      }
+      const { hash, signature, ...body } = e;
+      const recomputed = sha256Hex(body);
+      if (hash !== recomputed) {
+        detected = {
+          brokenAt: i,
+          reason: `SHA-256 mismatch at entry #${i}: stored hash does not match tampered content.`,
+          expectedHash: originalHash,
+          recomputedHash: recomputed,
+        };
+        break;
+      }
+    }
+    const liveCheck = this.ledger.verifyIntegrity();
+    return {
+      simulated: true,
+      targetIndex: targetIdx,
+      originalSummary,
+      tamperedSummary: cloned[targetIdx].summary,
+      detected,
+      liveLedgerStillValid: liveCheck.valid,
     };
   }
 

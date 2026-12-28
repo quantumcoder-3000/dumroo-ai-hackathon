@@ -11,44 +11,48 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Persistent Minimal Sidebar -->
+    <!-- Obsidian Developer Sidebar -->
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <rect x="2" y="2" width="20" height="20" rx="5" fill="#09090b"/>
-            <path d="M7.5 12.2L10.4 15.1L16.5 9" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <rect width="28" height="28" rx="7" fill="#181f2a" stroke="#2c3648"/>
+            <path d="M14 5.5L21 8.5V13.8C21 18.2 18 21.4 14 22.5C10 21.4 7 18.2 7 13.8V8.5L14 5.5Z" fill="#0f766e" fill-opacity="0.22" stroke="#2dd4bf" stroke-width="1.5"/>
+            <path d="M10.8 14L13 16.2L17.4 11.6" stroke="#f0fdfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
         <div>
           <div class="brand-name">VouchNet</div>
-          <div class="brand-sub">Agent Trust Control Plane</div>
+          <div class="brand-sub">Zero-Trust Agent Plane</div>
         </div>
       </div>
 
       <nav class="nav" aria-label="Primary">
-        <div class="nav-group-label">Console</div>
+        <div class="nav-group-label">Platform</div>
         <button class="nav-item active" data-view="overview">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-          Overview
+          <span>Overview</span>
         </button>
         <button class="nav-item" data-view="agents">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
-          Agents
+          <span>Agents</span>
           <span class="nav-badge" id="nav-agent-count">4</span>
         </button>
         <button class="nav-item" data-view="collaborate">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17l9.2-9.2M17 17V7H7"/></svg>
-          Collaborate
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v6m0 6v6M3 12h6m6 0h6"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Collaborate</span>
+          <span class="nav-badge" id="nav-task-count">0</span>
         </button>
+
+        <div class="nav-group-label" style="margin-top:12px">Security</div>
         <button class="nav-item" data-view="attacks">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4z"/><path d="M12 8v4m0 4h.01"/></svg>
-          Attack Lab
+          <span>Attack Lab</span>
           <span class="nav-badge" id="nav-attack-count">0/3</span>
         </button>
         <button class="nav-item" data-view="ledger">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-          Audit Ledger
+          <span>Audit &amp; Policy</span>
         </button>
       </nav>
 
@@ -56,10 +60,10 @@
         <div class="system-status-card" id="sidebar-status-card">
           <div class="status-row">
             <span class="dot dot-ok" id="global-status-dot"></span>
-            <span class="status-label" id="global-status-text">Network Active</span>
+            <span class="status-label" id="global-status-text">All Systems Active</span>
           </div>
           <p class="status-meta mono">Ed25519 · SHA-256 chain</p>
-          <button class="btn btn-danger-outline btn-sm btn-full" id="sidebar-kill-btn">Emergency Stop</button>
+          <button class="btn-rail-danger" id="sidebar-kill-btn">Emergency Stop</button>
         </div>
       </div>
     </aside>
@@ -70,42 +74,90 @@
         <div class="topbar-left">
           <h1 id="page-title">Overview</h1>
           <span class="crumb-sep">/</span>
-          <span class="topbar-sub" id="page-subtitle">Real-time cryptographic topology, reputation &amp; task telemetry</span>
+          <span class="topbar-sub" id="page-subtitle">Cryptographic identity, autonomous discovery &amp; trust telemetry</span>
         </div>
         <div class="topbar-right">
-          <span class="pill pill-neutral mono" id="live-pill">
+          <span class="status-chip" id="live-pill">
             <span class="dot dot-live"></span> Live
           </span>
-          <button class="pill pill-ok mono pill-btn" id="verify-chain-pill" title="Click to re-verify SHA-256 hash chain">
-            Chain Verified
+          <button class="status-chip chip-ok mono" id="verify-chain-pill" title="Click to re-verify SHA-256 hash chain">
+            Chain OK
           </button>
-          <button class="btn btn-ghost btn-sm" id="reset-btn">Reset Sandbox</button>
+          <button class="btn btn-sm" id="global-register-btn">+ Register Agent</button>
+          <button class="btn btn-ghost btn-sm" id="reset-btn">Reset</button>
         </div>
       </header>
 
       <div class="halt-banner hidden" id="halt-banner">
-        <div>
-          <strong>Emergency Stop is active.</strong> All autonomous discovery and task execution are halted by human operator.
+        <div class="row" style="gap:8px">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+          <span><strong>Emergency Stop Active.</strong> Autonomous discovery and task execution are halted by human operator.</span>
         </div>
         <button class="btn btn-primary btn-sm" id="banner-resume-btn">Resume Network</button>
       </div>
 
       <main class="content">
-        <!-- OVERVIEW VIEW -->
         <section class="view active" id="view-overview"></section>
-
-        <!-- AGENTS VIEW -->
         <section class="view" id="view-agents"></section>
-
-        <!-- COLLABORATE VIEW -->
         <section class="view" id="view-collaborate"></section>
-
-        <!-- ATTACK LAB VIEW -->
         <section class="view" id="view-attacks"></section>
-
-        <!-- AUDIT LEDGER VIEW -->
         <section class="view" id="view-ledger"></section>
       </main>
+    </div>
+  </div>
+
+  <!-- Agent Inspector Slide-Over Drawer -->
+  <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
+  <aside class="drawer hidden" id="agent-drawer" aria-label="Agent Inspector"></aside>
+
+  <!-- Register Agent Modal -->
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal" role="dialog" aria-labelledby="reg-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="reg-modal-title">Register New Agent</h2>
+          <p>Mints a fresh Ed25519 keypair and adds the agent to the live discovery directory.</p>
+        </div>
+        <button class="icon-btn" id="modal-close-btn" aria-label="Close">×</button>
+      </div>
+      <form id="register-agent-form" class="modal-body">
+        <div class="two-col-even" style="gap:12px">
+          <div>
+            <label class="label" for="reg-id">Agent ID</label>
+            <input class="input mono" id="reg-id" placeholder="e.g. sentinel-03" required />
+          </div>
+          <div>
+            <label class="label" for="reg-name">Display Name</label>
+            <input class="input" id="reg-name" placeholder="e.g. Sentinel Edge" required />
+          </div>
+        </div>
+        <div class="two-col-even" style="gap:12px">
+          <div>
+            <label class="label" for="reg-role">Role</label>
+            <select class="select" id="reg-role">
+              <option value="specialist">Specialist (Executes tasks)</option>
+              <option value="verifier">Verifier (Independent audits)</option>
+              <option value="coordinator">Coordinator (Orchestrates)</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="reg-org">Owner Organization</label>
+            <input class="input" id="reg-org" placeholder="e.g. Meridian Sec" required />
+          </div>
+        </div>
+        <div>
+          <label class="label" for="reg-owner">Owner Name</label>
+          <input class="input" id="reg-owner" placeholder="e.g. Priya Nair" required />
+        </div>
+        <div>
+          <label class="label" for="reg-caps">Capabilities (comma-separated)</label>
+          <input class="input mono" id="reg-caps" value="security_audit, static_analysis" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" id="modal-cancel-btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Mint Ed25519 Key &amp; Register</button>
+        </div>
+      </form>
     </div>
   </div>
 
