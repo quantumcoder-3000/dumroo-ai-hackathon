@@ -116,4 +116,11 @@ assert.strictEqual(abuse.blocked, true, 'Reusing a consumed lease must be blocke
 assert.strictEqual(abuse.replayCheck.code, 'LEASE_CONSUMED');
 console.log(`PASS · Lease ${task.lease.leaseId} auto-revoked; reuse blocked (${abuse.replayCheck.code})`);
 
-console.log('\nALL 10 CHECKS PASSED.\n');
+divider('11. Real-Time Agent Auto-Reply & Kill Switch Respect');
+const liveReply = engine._buildSmartReply('status');
+assert.ok(liveReply.body.includes('core agents active'), 'Agents should answer status with real live data');
+const autoScan = engine._buildSmartReply('auth: false\ndebug: true');
+assert.ok(Boolean(autoScan.runScanSpec), 'Pasting config lines should trigger live 3-agent scan');
+console.log(`PASS · Live reply engine active (${liveReply.agentId} answers status; config snippets auto-trigger 3-agent audit)`);
+
+console.log('\nALL 11 CHECKS PASSED.\n');

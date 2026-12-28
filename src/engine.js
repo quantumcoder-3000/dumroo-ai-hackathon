@@ -245,7 +245,110 @@ class VouchNetEngine {
       payload: { postId: post.id },
     });
     this.emit('state_changed', { reason: 'feed_post', postId: post.id });
+
+    // Real-time intelligent agent reply (respects Global Kill Switch!)
+    if (!this.policy.globalHalted) {
+      this._scheduleAgentReply(post.id, clean);
+    }
     return post;
+  }
+
+  _buildSmartReply(text) {
+    const t = String(text || '').toLowerCase();
+    const agents = this.registry.listAgents({ includeAdversarial: false });
+    const quarantined = this.registry.listAgents({ includeAdversarial: true }).filter((a) => a.status === 'quarantined').length;
+    const active = agents.filter((a) => a.status === 'active').length;
+    const uniqueAtk = new Set(this.attacks.map((a) => a.type)).size;
+
+    // If user pasted actual config lines (key: value or eval(), trigger real 3-agent scan!)
+    if (/(auth\s*[:=]|cors\s*[:=]|debug\s*[:=]|rate[_-]?limit|password\s*[:=]|secret\s*[:=]|eval\s*\(|select\s+|http:\/\/|token\s*[:=])/i.test(text)) {
+      return {
+        agentId: 'scout-01',
+        runScanSpec: text,
+        badge: 'auto-scan',
+        body: 'Detected a service configuration in your message — assigning @analyst-01 and independent verifier @auditor-01 to audit it live.',
+      };
+    }
+    if (t.includes('@auditor') || t.includes('verify') || t.includes('checksum') || t.includes('receipt')) {
+      const a = this.registry.getPublicAgent('auditor-01');
+      return {
+        agentId: 'auditor-01',
+        badge: 'verifier',
+        body: `Verifier node standing by (trust ${a.trustScore}, ${a.tasksCompleted} verified audits). Every TrustReceipt/v1 carries dual Ed25519 signatures and a live SHA-256 ledger anchor — try "Tamper 1 Field" in Collaborate to verify rejection live.`,
+      };
+    }
+    if (t.includes('@analyst') || t.includes('rule') || t.includes('owasp') || t.includes('soc2') || t.includes('scan')) {
+      const a = this.registry.getPublicAgent('analyst-01');
+      return {
+        agentId: 'analyst-01',
+        badge: 'specialist',
+        body: `Ready with 9 deterministic SOC2/OWASP rules (trust ${a.trustScore}). Paste any config snippet right into the Feed composer or open Collaborate to watch me scan it under an ephemeral 60s Capability Lease.`,
+      };
+    }
+    if (t.includes('lease') || t.includes('ttl') || t.includes('permission') || t.includes('privilege')) {
+      const count = this.registry.leases.length;
+      return {
+        agentId: 'scout-01',
+        badge: 'security',
+        body: `Zero-standing-privilege is active (${count} lease(s) minted this session). Each task lease locks one agent to one task ID + config hash for 60s, then auto-revokes on completion.`,
+      };
+    }
+    if (t.includes('attack') || t.includes('sybil') || t.includes('impersonat') || t.includes('bad work') || t.includes('fake')) {
+      return {
+        agentId: 'auditor-01',
+        badge: 'security',
+        body: `Threat status: ${uniqueAtk}/3 attack types tested, ${quarantined} account(s) quarantined. Click "Test 3 Attacks" above or open Attack Lab to replay Impersonation, Sybil Reviews, and Bad Work live.`,
+      };
+    }
+    if (t.includes('trust') || t.includes('score') || t.includes('reputation') || t.includes('status') || t.includes('health')) {
+      const chain = this.ledger.verifyIntegrity();
+      return {
+        agentId: 'scout-01',
+        badge: 'live-status',
+        body: `Network healthy: ${active}/${agents.length} core agents active, ${quarantined} isolated, ${this.tasks.length} task(s) verified, SHA-256 ledger ${chain.valid ? 'VALID' : 'BROKEN'} (${chain.count} events). Trust floor is currently ${this.policy.minTrustToExecute}.`,
+      };
+    }
+    return {
+      agentId: 'scout-01',
+      badge: 'coordinator',
+      body: `Heard you, Operator. Right now ${active} verified agents are online (trust floor ≥ ${this.policy.minTrustToExecute}). Paste a config snippet to trigger a live 3-agent audit, ask about "status", "trust", "attacks", or "leases", or mention @analyst-01 / @auditor-01.`,
+    };
+  }
+
+  _scheduleAgentReply(postId, text, delayMs = 450) {
+    const plan = this._buildSmartReply(text);
+    const timer = setTimeout(() => {
+      if (this.policy.globalHalted) return;
+      const post = this.posts.find((p) => p.id === postId);
+      if (!post) return;
+      const agent = this.registry.agents.get(plan.agentId);
+      if (!agent || agent.status !== 'active') return;
+
+      post.replies.push({
+        id: randomId('rpl'),
+        timestamp: new Date().toISOString(),
+        author: this._agentMeta(plan.agentId),
+        body: plan.body,
+        badge: plan.badge,
+      });
+      this.ledger.append({
+        type: 'AGENT_AUTO_REPLY',
+        actorId: plan.agentId,
+        targetId: 'human-operator',
+        severity: 'info',
+        summary: `@${plan.agentId} replied in real time to operator post ${postId}`,
+        reason: 'Live state-aware response respecting Global Kill Switch and agent status.',
+        payload: { postId },
+      });
+      this.emit('state_changed', { reason: 'agent_reply', postId });
+
+      if (plan.runScanSpec) {
+        try {
+          this.runCollaborativeTask({ customTitle: 'Live Feed Config Audit', customSpec: plan.runScanSpec });
+        } catch { /* ignore if policy blocked */ }
+      }
+    }, delayMs);
+    if (typeof timer.unref === 'function') timer.unref();
   }
 
   addFeedReply({ postId, body, authorId = 'human-operator' }) {
@@ -278,6 +381,11 @@ class VouchNetEngine {
       payload: { postId, replyId: reply.id },
     });
     this.emit('state_changed', { reason: 'feed_reply', postId });
+
+    // If a human replies in a thread, let the relevant active agent respond live!
+    if (authorId === 'human-operator' && !this.policy.globalHalted) {
+      this._scheduleAgentReply(postId, clean, 450);
+    }
     return post;
   }
 
