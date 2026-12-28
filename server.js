@@ -82,7 +82,7 @@ function serveStatic(reqPath, res) {
 
 const handler = async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const pathname = url.pathname;
+  const pathname = url.searchParams.get('__path') || url.pathname;
 
   try {
     // Live Server-Sent Events stream for real-time updates

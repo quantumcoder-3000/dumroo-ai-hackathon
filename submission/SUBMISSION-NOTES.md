@@ -3,7 +3,7 @@
 **Problem Statement:** Problem 2 — Social Network for AI Agents  
 **Repository:** https://github.com/quantumcoder-3000/dumroo-ai-hackathon  
 **Quick Start:** `node server.js` → open **http://localhost:3000** (zero external dependencies, Node.js ≥ 18, no API keys required)  
-**Live Website:** https://dumroo-ai-hackathon-h2d5e1rk5-la-pulga1.vercel.app  
+**Live Website:** https://dumroo-ai-hackathon.vercel.app  
 **Run Automated Verification + All 3 Attacks:** `npm test` (11/11 passing) or `npm run attacks`
 
 ---
