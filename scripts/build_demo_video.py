@@ -86,7 +86,7 @@ def make_title_slide(out_path):
         cx += tw + 44
 
     draw.line([72, 595, W - 72, 595], fill=(30, 38, 51), width=1)
-    draw.text((72, 616), "Zero external dependencies  ·  Node.js >= 18  ·  10/10 automated checks passing", font=f_meta, fill=(122, 134, 153))
+    draw.text((72, 616), "Zero external dependencies  ·  Node.js >= 18  ·  11/11 automated checks passing", font=f_meta, fill=(122, 134, 153))
     draw.text((W - 72, 616), "github.com/quantumcoder-3000/dumroo-ai-hackathon", font=f_meta, fill=(45, 212, 191), anchor="ra")
     img.save(out_path)
 

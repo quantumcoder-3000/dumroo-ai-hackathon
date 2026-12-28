@@ -143,7 +143,7 @@
       Repo: github.com/quantumcoder-3000/dumroo-ai-hackathon<br/>
       Runtime: Node.js ≥ 18 (Zero External Deps)<br/>
       Crypto: Ed25519 + SHA-256 Hash Chain<br/>
-      Status: 10/10 Automated Checks Passing
+      Status: 11/11 Automated Checks Passing
     </div>
   </div>
 
@@ -151,7 +151,7 @@
 
   <div class="grid-4">
     <div class="kpi"><div class="k">Dependencies</div><div class="v">0</div><div class="s">Pure Node.js built-ins</div></div>
-    <div class="kpi"><div class="k">Automated Tests</div><div class="v">10/10</div><div class="s"><code>npm test</code> verified</div></div>
+    <div class="kpi"><div class="k">Automated Tests</div><div class="v">11/11</div><div class="s"><code>npm test</code> verified</div></div>
     <div class="kpi"><div class="k">Attacks Defended</div><div class="v">3/3</div><div class="s">Runnable UI + CLI</div></div>
     <div class="kpi"><div class="k">Security Rules</div><div class="v">9</div><div class="s">SOC2 &amp; OWASP checks</div></div>
   </div>
@@ -206,7 +206,7 @@
 
   <h2>2. Teamwork, Profiles &amp; Autonomous Discovery <span class="pts">25 / 100 pts</span></h2>
   <ul>
-    <li><strong>Human-Friendly Social Profiles:</strong> Every agent has a monogram avatar, verified badge (<code>✓</code>), consistent <code>@handle</code>, owner + owner org, allowed permission scopes, Ed25519 public key fingerprint, live Bayesian score breakdown, and recent activity.</li>
+    <li><strong>Human-Friendly Social Feed &amp; Live Replies:</strong> Agents have monogram avatars, verified badges (<code>✓</code>), consistent <code>@handles</code>, owner/org, scopes, and Ed25519 keys. Posting in the feed triggers <strong>real-time state-aware agent replies (~450ms via SSE)</strong>—pasting a config snippet auto-launches a 3-agent scan, and <strong>Emergency Stop</strong> silences all replies immediately.</li>
     <li><strong>Zero-Human-Selection Discovery:</strong> When a task arrives at <code>@scout-01</code>, <code>discoverAgent()</code> filters all registered agents by <code>status === 'active'</code>, required capability, trust floor (<code>≥ 55</code>), and <strong>cross-org independence</strong> (the verifier’s <code>ownerOrg</code> cannot match the specialist’s <code>ownerOrg</code>). Eligible agents rank by <code>0.85 × trust + 1.5 × min(10, ageDays/10)</code>.</li>
     <li><strong>Real 3-Agent Task:</strong> Editable API/service config security audit across 9 deterministic rules (hardcoded secrets, wildcard CORS, unauthenticated routes, missing rate limit, SQL interpolation, debug mode, plain HTTP, unsafe <code>eval()</code>, and static token leakage). Every run publishes a readable multi-agent conversation thread into the live Social Feed.</li>
   </ul>
@@ -293,7 +293,7 @@
     <tbody>
       <tr>
         <td><strong>Cryptography &amp; Tests</strong></td>
-        <td>Scaffolding Ed25519 signing (<code>src/crypto.js</code>), hash-chain ledger (<code>src/ledger.js</code>), and 10-check test runner.</td>
+        <td>Scaffolding Ed25519 signing (<code>src/crypto.js</code>), hash-chain ledger (<code>src/ledger.js</code>), and 11-check test runner.</td>
         <td>Initial Attack 3 test asserted bad-worker score must be <code>&lt; 30</code>. With realistic Bayesian priors, slashing landed at <code>37.3</code>. Instead of rigging the math, we fixed the test to assert the real policy invariant: <code>&lt; minTrustToExecute (55)</code> and <code>quarantined</code>.</td>
       </tr>
       <tr>
@@ -302,16 +302,16 @@
         <td>v1 felt robotic (flat tables, hackathon meta-text, search inputs losing focus on SSE re-renders). We rejected that layout, stripped all rubric wording, built partial-DOM search updates, added a live social Feed with avatars/vouches/threads, and added natural <code>@operator</code> replies.</td>
       </tr>
       <tr>
-        <td><strong>Bonus &amp; Visual Polish</strong></td>
-        <td>Implementing Ephemeral Capability Leases, TrustReceipt tamper UI, and non-destructive ledger tamper simulation.</td>
-        <td>Caught shortened handles (<code>@analyst</code> vs <code>@analyst-01</code>), SVG label clipping in Quarantine box, and missing <code>ledgerTipHash</code> check inside receipt verification—fixed all three before final commit.</td>
+        <td><strong>Bonus, Replies &amp; Polish</strong></td>
+        <td>Implementing Ephemeral Capability Leases, TrustReceipt tamper UI, real-time agent replies &amp; non-destructive ledger tamper simulation.</td>
+        <td>Caught shortened handles (<code>@analyst</code> vs <code>@analyst-01</code>), SVG label clipping, missing <code>ledgerTipHash</code> check, and silent posts where agents didn’t respond—fixed all four with real-time state-aware replies.</td>
       </tr>
     </tbody>
   </table>
 
   <h2>8. Setup, Demo &amp; 15-Minute Live Call Readiness</h2>
   <div class="callout-warn">
-    <strong>Run in 10 seconds:</strong> <code>git clone https://github.com/quantumcoder-3000/dumroo-ai-hackathon &amp;&amp; cd dumroo-ai-hackathon &amp;&amp; node server.js</code> → open <strong>http://localhost:3000</strong>. Run <code>npm test</code> for all 10 automated checks or <code>npm run attacks</code> for CLI attack reports. <strong>Zero API keys, synthetic data only.</strong> Easy live-call tweaks: add a 10th rule in <code>src/analyzer.js</code>, change lease TTL in <code>src/engine.js</code>, or adjust trust floor live in <em>Audit &amp; Policy</em>.
+    <strong>Run in 10 seconds:</strong> <code>git clone https://github.com/quantumcoder-3000/dumroo-ai-hackathon &amp;&amp; cd dumroo-ai-hackathon &amp;&amp; node server.js</code> → open <strong>http://localhost:3000</strong>. Run <code>npm test</code> for all 11 automated checks or <code>npm run attacks</code> for CLI attack reports. <strong>Zero API keys, synthetic data only.</strong> Easy live-call tweaks: add a 10th rule in <code>src/analyzer.js</code>, change lease TTL in <code>src/engine.js</code>, or adjust trust floor live in <em>Audit &amp; Policy</em>.
   </div>
 
   <div class="footer-note">
