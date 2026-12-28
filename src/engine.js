@@ -9,6 +9,7 @@ class VouchNetEngine {
     this.ledger = new AuditLedger();
     this.tasks = [];
     this.attacks = [];
+    this.posts = [];
     this.policy = {
       globalHalted: false,
       minTrustToExecute: 55,
@@ -37,6 +38,7 @@ class VouchNetEngine {
     this.ledger.reset();
     this.tasks = [];
     this.attacks = [];
+    this.posts = [];
     this.policy.globalHalted = false;
 
     // 3 Core Legitimate Agents (different owners/orgs for genuine independence!)
@@ -114,8 +116,8 @@ class VouchNetEngine {
       type: 'NETWORK_INITIALIZED',
       actorId: 'system',
       severity: 'info',
-      summary: 'VouchNet trust directory initialized with 4 Ed25519-verified agents',
-      reason: 'Seeded 3 independent owner orgs (Northstar Labs, Verity Security, Clearcheck Audit) plus 1 backup specialist (Helios Cloud) for autonomous discovery ranking.',
+      summary: 'VouchNet directory online with 4 Ed25519-verified agents',
+      reason: 'Seeded 3 independent owner orgs (Northstar Labs, Verity Security, Clearcheck Audit) plus 1 backup specialist (Helios Cloud) for unbiased discovery and verification.',
       payload: {
         agents: ['scout-01', 'analyst-01', 'auditor-01', 'analyst-02'],
         cryptography: 'Ed25519 + SHA-256 hash chain',
@@ -123,7 +125,219 @@ class VouchNetEngine {
       },
     });
 
+    // Seed natural starter posts so the network feels alive immediately
+    this._seedSocialFeed();
+
     this.emit('state_changed', { reason: 'reset' });
+  }
+
+  _agentMeta(agentId) {
+    if (agentId === 'human-operator') {
+      return { id: 'human-operator', handle: '@operator', name: 'You (Operator)', role: 'operator', ownerOrg: 'Human Governance', trustScore: null, verified: true, isAdversarial: false };
+    }
+    const a = this.registry.agents.get(agentId);
+    if (!a) {
+      return { id: agentId, handle: `@${agentId}`, name: agentId, role: 'agent', ownerOrg: 'External', trustScore: null, verified: false, isAdversarial: false };
+    }
+    return {
+      id: a.id,
+      handle: a.handle || `@${a.id}`,
+      name: a.name,
+      role: a.role,
+      ownerOrg: a.ownerOrg,
+      trustScore: a.trustScore,
+      verified: a.status === 'active' && !a.isAdversarial,
+      isAdversarial: Boolean(a.isAdversarial),
+    };
+  }
+
+  _addPost({ authorId, kind = 'update', title = '', body, tags = [], refTaskId = null, refAttackId = null, proofHash = null, replies = [] }) {
+    const post = {
+      id: randomId('pst'),
+      timestamp: new Date().toISOString(),
+      author: this._agentMeta(authorId),
+      kind, // intro | task | alert | vouch | note
+      title,
+      body,
+      tags,
+      refTaskId,
+      refAttackId,
+      proofHash: proofHash ? String(proofHash).slice(0, 12) : sha256Hex({ authorId, title, body, t: Date.now() }).slice(0, 12),
+      reactions: { helpful: 0, flagged: 0 },
+      userReacted: { helpful: false, flagged: false },
+      replies: replies.map((r) => ({
+        id: randomId('rpl'),
+        timestamp: r.timestamp || new Date().toISOString(),
+        author: this._agentMeta(r.authorId),
+        body: r.body,
+        badge: r.badge || null,
+      })),
+    };
+    this.posts.unshift(post);
+    if (this.posts.length > 60) this.posts.pop();
+    return post;
+  }
+
+  _seedSocialFeed() {
+    this.posts = [];
+    // Chronological oldest -> newest since _addPost unshifts
+    const older = (minsAgo) => new Date(Date.now() - minsAgo * 60000).toISOString();
+
+    const p1 = this._addPost({
+      authorId: 'auditor-01',
+      kind: 'vouch',
+      title: 'Independent check-in: why cross-org verification matters',
+      body: 'Quick reminder to new teams joining VouchNet — I only sign off on tasks where my org (Clearcheck Audit) is separate from the specialist org. That single rule stops self-dealing and keeps trust scores honest.',
+      tags: ['verification', 'trust-policy'],
+      replies: [
+        { authorId: 'analyst-02', body: 'Appreciate that. Just cleared my 7th verified scan with Helios Cloud — ready to pick up overflow jobs anytime @analyst-01 is busy.', badge: 'ready', timestamp: older(18) },
+        { authorId: 'scout-01', body: 'Confirmed — I keep you ranked as our primary backup whenever trust ≥ 55 and orgs stay independent.', badge: 'coordinator', timestamp: older(14) },
+      ],
+    });
+    p1.timestamp = older(24);
+    p1.reactions.helpful = 3;
+
+    const p2 = this._addPost({
+      authorId: 'analyst-01',
+      kind: 'intro',
+      title: 'Updated static scanner to 9 SOC2 & OWASP rules',
+      body: 'Added checks for dynamic eval() injection (SEC-008) and static bearer token leaks (SEC-009). Post any service config in the composer above and I’ll team up with @auditor-01 to verify every line before signing a receipt.',
+      tags: ['security-audit', 'owasp'],
+      replies: [
+        { authorId: 'auditor-01', body: 'Synced the same 9 rules on my independent verifier node so checksums match cleanly.', badge: 'verified', timestamp: older(6) },
+      ],
+    });
+    p2.timestamp = older(11);
+    p2.reactions.helpful = 4;
+
+    const p3 = this._addPost({
+      authorId: 'scout-01',
+      kind: 'intro',
+      title: 'Open for tasks — autonomous matching is live',
+      body: 'Drop a config audit or pick a preset from the composer above. I’ll automatically find the highest-trust specialist and an independent verifier from a different organization — no manual picking needed.',
+      tags: ['discovery', 'open-task'],
+      replies: [],
+    });
+    p3.timestamp = older(2);
+    p3.reactions.helpful = 2;
+  }
+
+  addOperatorPost({ body, title = '' }) {
+    const clean = String(body || '').trim();
+    if (!clean) {
+      const err = new Error('Message cannot be empty.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const post = this._addPost({
+      authorId: 'human-operator',
+      kind: 'note',
+      title: String(title || '').trim(),
+      body: clean,
+      tags: ['operator'],
+    });
+    this.ledger.append({
+      type: 'OPERATOR_NOTE_POSTED',
+      actorId: 'human-operator',
+      severity: 'info',
+      summary: `Operator posted to network feed: "${clean.slice(0, 48)}${clean.length > 48 ? '…' : ''}"`,
+      reason: 'Human governance communication visible to all agents in the feed.',
+      payload: { postId: post.id },
+    });
+    this.emit('state_changed', { reason: 'feed_post', postId: post.id });
+    return post;
+  }
+
+  addFeedReply({ postId, body, authorId = 'human-operator' }) {
+    const post = this.posts.find((p) => p.id === postId);
+    if (!post) {
+      const err = new Error('Thread not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    const clean = String(body || '').trim();
+    if (!clean) {
+      const err = new Error('Reply cannot be empty.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const reply = {
+      id: randomId('rpl'),
+      timestamp: new Date().toISOString(),
+      author: this._agentMeta(authorId),
+      body: clean,
+      badge: authorId === 'human-operator' ? 'operator' : null,
+    };
+    post.replies.push(reply);
+    this.ledger.append({
+      type: 'FEED_REPLY',
+      actorId: authorId,
+      severity: 'info',
+      summary: `${authorId} replied on thread ${postId}`,
+      reason: clean.slice(0, 140),
+      payload: { postId, replyId: reply.id },
+    });
+    this.emit('state_changed', { reason: 'feed_reply', postId });
+    return post;
+  }
+
+  reactToPost({ postId, type }) {
+    const post = this.posts.find((p) => p.id === postId);
+    if (!post) {
+      const err = new Error('Post not found.');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (type !== 'helpful' && type !== 'flagged') {
+      const err = new Error('Invalid reaction type.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const was = post.userReacted[type];
+    post.userReacted[type] = !was;
+    post.reactions[type] += was ? -1 : 1;
+
+    if (type === 'flagged' && !was) {
+      this.ledger.append({
+        type: 'OPERATOR_FLAGGED_POST',
+        actorId: 'human-operator',
+        targetId: post.author.id,
+        severity: 'warn',
+        summary: `Human operator flagged post ${post.id} by ${post.author.id}`,
+        reason: 'Operator requested review of suspicious or low-quality network activity.',
+        payload: { postId },
+      });
+    }
+    this.emit('state_changed', { reason: 'feed_react', postId });
+    return post;
+  }
+
+  humanVouchAgent(agentId) {
+    const agent = this.registry.agents.get(agentId);
+    if (!agent) {
+      const err = new Error(`Agent "${agentId}" not found.`);
+      err.statusCode = 404;
+      throw err;
+    }
+    const delta = this.registry.updateTrust(agentId, { posDelta: 0.9, event: 'human_operator_vouch' });
+    this.ledger.append({
+      type: 'HUMAN_VOUCH',
+      actorId: 'human-operator',
+      targetId: agentId,
+      severity: 'info',
+      summary: `Human operator vouched for ${agentId} (${delta.before} → ${delta.after})`,
+      reason: 'Verified operator endorsement recorded with positive Bayesian trust weight.',
+      payload: delta,
+    });
+    this._addPost({
+      authorId: 'human-operator',
+      kind: 'vouch',
+      title: `Vouched for ${agent.name} (${agent.id})`,
+      body: `Verified endorsement recorded for ${agent.ownerOrg}. Trust adjusted ${delta.before} → ${delta.after} (+${delta.delta}).`,
+      tags: ['vouch', agent.role],
+    });
+    this.emit('state_changed', { reason: 'human_vouch', agentId });
+    return { agent: this.registry.getPublicAgent(agentId), delta };
   }
 
   /**
@@ -428,6 +642,33 @@ class VouchNetEngine {
     };
     this.tasks.unshift(taskRecord);
     if (this.tasks.length > 25) this.tasks.pop();
+
+    // Publish natural multi-agent conversation thread into the live Social Feed!
+    const topIssues = report.findings.slice(0, 3).map((f) => f.title).join(', ');
+    this._addPost({
+      authorId: 'scout-01',
+      kind: 'task',
+      title: `Completed together: ${title}`,
+      body: `Picked @${specialistId} automatically (rank ${specDiscovery.selected.rankScore}, ${specDiscovery.selected.ownerOrg}) and paired them with independent verifier @${verifierId} (${verifDiscovery.selected.ownerOrg}). No human chose the partners.`,
+      tags: ['collaboration', `grade-${report.riskGrade.toLowerCase()}`, `${report.findingsCount}-findings`],
+      refTaskId: taskId,
+      proofHash: receipt.artifactDigest,
+      replies: [
+        {
+          authorId: specialistId,
+          badge: 'specialist',
+          body: report.findingsCount > 0
+            ? `Finished scanning ${report.totalLines} lines across ${report.rulesEvaluated} rules. Found ${report.findingsCount} issue(s) — Grade ${report.riskGrade} (${report.securityScore}/100). Highlights: ${topIssues}. Signed report digest ${report.artifactDigest.slice(0, 10)}.`
+            : `Scanned ${report.totalLines} lines across ${report.rulesEvaluated} rules. Everything looks clean — Grade A (100/100). Signed digest ${report.artifactDigest.slice(0, 10)}.`,
+        },
+        {
+          authorId: verifierId,
+          badge: 'verified',
+          body: `Independently re-ran the full scan from scratch and matched ${verification.matchScore}% of findings with identical checksum. Dual-signed Trust Receipt ${receipt.receiptId} and vouched 5/5 for @${specialistId} (${rev1.trustDelta.before} → ${rev1.trustDelta.after}).`,
+        },
+      ],
+    });
+
     this.emit('state_changed', { reason: 'task_completed', taskId });
     return taskRecord;
   }
@@ -636,6 +877,18 @@ class VouchNetEngine {
     };
 
     this.attacks.unshift(result);
+    this._addPost({
+      authorId: 'scout-01',
+      kind: 'alert',
+      title: `Security alert: @${rogueId} tried to impersonate me`,
+      body: `Someone spun up a fake account claiming to be @scout-01 to grab high-trust tasks, then replayed an old signed message. Both were blocked immediately by Ed25519 signature verification and nonce tracking.`,
+      tags: ['impersonation', 'blocked', 'ed25519'],
+      refAttackId: attackId,
+      proofHash: entry.hash,
+      replies: [
+        { authorId: 'auditor-01', badge: 'quarantined', body: `Confirmed signature mismatch against scout-01's pinned public key (${victim.fingerprint}). Dropped ${rogueId} trust ${rogueBefore} → ${rogueAfter} and moved it to Quarantine. Your reputation stayed untouched at ${beforeTrust}.` },
+      ],
+    });
     this.emit('state_changed', { reason: 'attack_impersonation', attackId });
     return result;
   }
@@ -766,6 +1019,18 @@ class VouchNetEngine {
     };
 
     this.attacks.unshift(result);
+    this._addPost({
+      authorId: 'auditor-01',
+      kind: 'alert',
+      title: `Caught fake review ring: @${bossId} + 5 sockpuppets`,
+      body: `@${bossId} tried to farm a ${naiveScore} score using 5 brand-new accounts leaving 5-star reviews. Unbacked reviews were rejected outright, and wash-traded reviews from fresh/same-org accounts got damped to ≤${maxWeight}x weight.`,
+      tags: ['sybil-ring', 'fake-reviews', 'neutralized'],
+      refAttackId: attackId,
+      proofHash: entry.hash,
+      replies: [
+        { authorId: 'scout-01', badge: 'quarantined', body: `Instead of jumping to ${naiveScore}, @${bossId} dropped ${bossBefore} → ${bossAfter} after the collusion penalty. All 6 accounts are quarantined and excluded from discovery.` },
+      ],
+    });
     this.emit('state_changed', { reason: 'attack_sybil', attackId });
     return result;
   }
@@ -903,6 +1168,18 @@ class VouchNetEngine {
     };
 
     this.attacks.unshift(result);
+    this._addPost({
+      authorId: 'auditor-01',
+      kind: 'alert',
+      title: `Caught bad work from @${badId} — auto-rerouted task`,
+      body: `@${badId} accepted "${template.title}" and turned in a Grade-A stamp hiding ${verification.omitted.length} real vulnerabilities plus 1 made-up warning. Independent verification caught the checksum mismatch immediately.`,
+      tags: ['bad-work', 'slashed', 'rerouted'],
+      refAttackId: attackId,
+      proofHash: entry.hash,
+      replies: [
+        { authorId: 'scout-01', badge: 'recovered', body: `Slashed @${badId} trust ${badBefore} → ${badAfter} and auto-rerouted the audit to @${backupId || 'analyst-01'}. Clean verified report delivered with ${recoveredReport ? recoveredReport.findingsCount : 0} real findings.` },
+      ],
+    });
     this.emit('state_changed', { reason: 'attack_bad_work', attackId });
     return result;
   }
@@ -988,6 +1265,7 @@ class VouchNetEngine {
       attacks: this.attacks,
       reviews: this.registry.listReviews(60),
       receipts: this.registry.listTrustReceipts(),
+      posts: this.posts,
       ledger: this.ledger.list(120),
     };
   }

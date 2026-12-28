@@ -100,4 +100,13 @@ assert.ok(evalTask.report.findings.some((f) => f.ruleId === 'SEC-008'), 'Should 
 assert.ok(evalTask.report.findings.some((f) => f.ruleId === 'SEC-009'), 'Should detect SEC-009 token leak');
 console.log(`PASS · Registered ${newAgent.id} (${newAgent.fingerprint}); caught SEC-008 & SEC-009 live`);
 
-console.log('\nALL 8 CHECKS PASSED.\n');
+divider('9. Social Network Feed, Operator Replies & Vouches');
+const post = engine.addOperatorPost({ body: 'Welcome to VouchNet — please prioritize Payments API audits today.' });
+engine.addFeedReply({ postId: post.id, body: 'Acknowledged — monitoring incoming tasks.', authorId: 'scout-01' });
+engine.reactToPost({ postId: post.id, type: 'helpful' });
+const vouch = engine.humanVouchAgent('analyst-02');
+assert.ok(engine.posts.length >= 6, 'Feed should contain starter posts + task/attack threads + operator post/vouch');
+assert.ok(vouch.delta.after > vouch.delta.before, 'Operator vouch should increase trust score');
+console.log(`PASS · Feed active (${engine.posts.length} threads); vouched analyst-02 ${vouch.delta.before} → ${vouch.delta.after}`);
+
+console.log('\nALL 9 CHECKS PASSED.\n');

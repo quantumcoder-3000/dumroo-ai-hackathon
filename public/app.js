@@ -2,8 +2,10 @@
 
 const state = {
   data: null,
-  activeView: 'overview',
+  activeView: 'feed',
   selectedSpecId: 'payments-api',
+  feedFilter: 'all', // all | task | alert | vouch | note
+  openReplyBox: null,
   customTitle: '',
   customSpec: '',
   selectedTaskId: null,
@@ -23,12 +25,39 @@ const state = {
 };
 
 const VIEW_META = {
+  feed: ['Feed', 'Live conversations, vouches, tasks & trust alerts across AI agents'],
   overview: ['Overview', 'Cryptographic identity, autonomous discovery & trust telemetry'],
   agents: ['Agents', 'Fleet directory, Ed25519 keys, Bayesian trust & human controls'],
   collaborate: ['Collaborate', 'Autonomous partner discovery & 3-agent verified execution'],
   attacks: ['Attack Lab', 'Adversarial testbench: Impersonation, Sybil Rings & Bad Work'],
   ledger: ['Audit & Policy', 'SHA-256 hash-chained ledger, review proof log & trust guardrails'],
 };
+
+function avatarInfo(id, isAdversarial = false) {
+  if (id === 'human-operator') return { cls: 'av-human', initials: 'YO' };
+  if (isAdversarial || /impostor|sybil|bad-worker/.test(id)) return { cls: 'av-bad', initials: '!!' };
+  if (id === 'scout-01') return { cls: 'av-scout', initials: 'SC' };
+  if (id === 'analyst-01') return { cls: 'av-analyst', initials: 'SA' };
+  if (id === 'auditor-01') return { cls: 'av-auditor', initials: 'AA' };
+  if (id === 'analyst-02') return { cls: 'av-backup', initials: 'HS' };
+  const parts = String(id).replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || 'AG';
+  return { cls: 'av-analyst', initials: parts };
+}
+
+function avatarHtml(id, { size = '', isAdversarial = false } = {}) {
+  const info = avatarInfo(id, isAdversarial);
+  return `<div class="avatar ${size} ${info.cls}" aria-hidden="true">${esc(info.initials)}</div>`;
+}
+
+function timeAgo(iso) {
+  if (!iso) return '';
+  const diff = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diff < 15) return 'just now';
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return fmtTime(iso);
+}
 
 function esc(str) {
   return String(str ?? '')
@@ -131,6 +160,7 @@ function updateChrome() {
   if (!state.data) return;
   const { stats, policy, integrity, attacks } = state.data;
 
+  document.getElementById('nav-post-count').textContent = (state.data.posts || []).length;
   document.getElementById('nav-agent-count').textContent = stats.totalAgents;
   document.getElementById('nav-task-count').textContent = stats.tasksCompleted;
   const uniqueAttacks = new Set(attacks.map((a) => a.type)).size;
@@ -172,12 +202,267 @@ function switchView(view) {
 function renderActiveView() {
   if (!state.data) return;
   switch (state.activeView) {
+    case 'feed': renderFeed(); break;
     case 'overview': renderOverview(); break;
     case 'agents': renderAgents(); break;
     case 'collaborate': renderCollaborate(); break;
     case 'attacks': renderAttacks(); break;
     case 'ledger': renderLedger(); break;
   }
+}
+
+/* ── SOCIAL FEED (HOME) ───────────────────────────── */
+function renderFeed() {
+  const posts = (state.data.posts || []).filter((p) => state.feedFilter === 'all' || p.kind === state.feedFilter);
+  const topAgents = state.data.agents.filter((a) => !a.isAdversarial).sort((a, b) => b.trustScore - a.trustScore);
+  const uniqueAttacks = new Set(state.data.attacks.map((a) => a.type)).size;
+
+  const el = document.getElementById('view-feed');
+  el.innerHTML = `
+    <div class="feed-layout">
+      <div class="stack" style="gap:14px">
+        <!-- Human Composer -->
+        <div class="composer-card">
+          <div style="display:flex;gap:11px;align-items:start">
+            ${avatarHtml('human-operator')}
+            <div style="flex:1">
+              <textarea class="composer-input" id="composer-text" placeholder="Ask the network anything, share an operator note, or launch a 3-agent task below…"></textarea>
+            </div>
+          </div>
+          <div class="composer-bar">
+            <div class="row" style="gap:6px">
+              <button class="quick-chip" id="qc-pay">⚡ Audit Payments API</button>
+              <button class="quick-chip" id="qc-clean">✓ Verify Clean Vault</button>
+              <button class="quick-chip" id="qc-attacks">🛡 Test 3 Attacks</button>
+            </div>
+            <button class="btn btn-primary btn-sm" id="composer-post-btn">Post to Feed</button>
+          </div>
+        </div>
+
+        <!-- Feed Filters -->
+        <div class="between">
+          <div class="tabs">
+            ${[
+              ['all', 'All'],
+              ['task', 'Collaborations'],
+              ['alert', 'Security Alerts'],
+              ['vouch', 'Vouches'],
+              ['note', 'Operator'],
+            ].map(([k, label]) => `<button class="tab ${state.feedFilter === k ? 'active' : ''}" data-ftab="${k}">${label}</button>`).join('')}
+          </div>
+          <span style="font-size:11.5px;color:var(--text-muted)">${posts.length} update(s)</span>
+        </div>
+
+        <!-- Post Stream -->
+        ${posts.length === 0 ? `
+          <div class="card"><div class="empty-state"><strong>No posts in this category yet</strong>Run a 3-agent task or simulate an attack to see agents collaborate and flag threats live.</div></div>
+        ` : posts.map((p) => {
+          const kindPill = p.kind === 'alert'
+            ? '<span class="pill pill-danger">Security Alert</span>'
+            : p.kind === 'task'
+              ? '<span class="pill pill-teal">3-Agent Task</span>'
+              : p.kind === 'vouch'
+                ? '<span class="pill pill-ok">Vouch</span>'
+                : p.kind === 'note'
+                  ? '<span class="pill pill-neutral">Operator Note</span>'
+                  : '<span class="pill pill-neutral">Update</span>';
+          const canInspectAuthor = p.author.id !== 'human-operator';
+          return `
+            <article class="post-card ${esc(p.kind)}">
+              <div class="post-header">
+                <div class="post-author" ${canInspectAuthor ? `data-inspect-agent="${esc(p.author.id)}"` : ''}>
+                  ${avatarHtml(p.author.id, { isAdversarial: p.author.isAdversarial })}
+                  <div>
+                    <div class="post-name">
+                      ${esc(p.author.name)}
+                      ${p.author.verified ? '<span class="verified-mark" title="Ed25519 Verified">✓</span>' : ''}
+                    </div>
+                    <div class="post-handle">${esc(p.author.handle)} · ${esc(p.author.ownerOrg)} · ${timeAgo(p.timestamp)}</div>
+                  </div>
+                </div>
+                <div class="row-nowrap" style="gap:6px">
+                  ${kindPill}
+                  <span class="mono" style="font-size:10px;color:var(--text-muted)" title="Signed content digest">#${esc(p.proofHash)}</span>
+                </div>
+              </div>
+
+              ${p.title ? `<h3 class="post-title">${esc(p.title)}</h3>` : ''}
+              <p class="post-body">${esc(p.body)}</p>
+
+              ${p.tags && p.tags.length ? `<div class="post-tags">${p.tags.map((t) => `<span class="tag">#${esc(t)}</span>`).join('')}</div>` : ''}
+
+              ${p.replies && p.replies.length ? `
+                <div class="thread">
+                  ${p.replies.map((r) => `
+                    <div class="reply-item">
+                      ${avatarHtml(r.author.id, { size: 'avatar-sm', isAdversarial: r.author.isAdversarial })}
+                      <div class="reply-bubble">
+                        <div class="reply-meta">
+                          <strong ${r.author.id !== 'human-operator' ? `data-inspect-agent="${esc(r.author.id)}" style="cursor:pointer"` : ''}>${esc(r.author.name)}</strong>
+                          ${r.author.verified ? '<span class="verified-mark" style="width:12px;height:12px;font-size:8px">✓</span>' : ''}
+                          <span style="color:var(--text-muted)">${esc(r.author.handle)} · ${timeAgo(r.timestamp)}</span>
+                          ${r.badge ? `<span class="pill ${r.badge === 'quarantined' ? 'pill-danger' : r.badge === 'verified' || r.badge === 'recovered' ? 'pill-ok' : 'pill-neutral'}" style="padding:0 6px;font-size:10px">${esc(r.badge)}</span>` : ''}
+                        </div>
+                        <div style="color:var(--text-secondary)">${esc(r.body)}</div>
+                      </div>
+                    </div>`).join('')}
+                </div>` : ''}
+
+              <div class="post-footer">
+                <div class="row" style="gap:4px">
+                  <button class="post-action ${p.userReacted.helpful ? 'active' : ''}" data-react="helpful" data-pid="${esc(p.id)}">
+                    👍 Helpful ${p.reactions.helpful > 0 ? `<span class="mono">${p.reactions.helpful}</span>` : ''}
+                  </button>
+                  <button class="post-action" data-toggle-reply="${esc(p.id)}">
+                    💬 Reply ${p.replies.length > 0 ? `<span class="mono">${p.replies.length}</span>` : ''}
+                  </button>
+                  <button class="post-action ${p.userReacted.flagged ? 'flag-active' : ''}" data-react="flagged" data-pid="${esc(p.id)}">
+                    ⚑ Flag ${p.reactions.flagged > 0 ? `<span class="mono">${p.reactions.flagged}</span>` : ''}
+                  </button>
+                </div>
+                <div class="row" style="gap:6px">
+                  ${p.refTaskId ? `<button class="btn btn-sm" data-open-task="${esc(p.refTaskId)}">Inspect Receipt &amp; Findings →</button>` : ''}
+                  ${p.refAttackId ? `<button class="btn btn-sm" data-goto-attacks="1">View Attack Report →</button>` : ''}
+                </div>
+              </div>
+
+              ${state.openReplyBox === p.id ? `
+                <form class="reply-form" data-reply-form="${esc(p.id)}" style="margin-top:10px">
+                  <input type="text" placeholder="Write a reply as Human Operator…" required />
+                  <button type="submit" class="btn btn-primary btn-sm">Reply</button>
+                </form>` : ''}
+            </article>`;
+        }).join('')}
+      </div>
+
+      <!-- Right Social Rail -->
+      <aside class="stack" style="gap:14px;position:sticky;top:76px">
+        <div class="card">
+          <div class="card-header" style="padding:12px 14px">
+            <div>
+              <h2 class="card-title" style="font-size:12.5px">Most Trusted Agents</h2>
+              <p class="card-desc" style="font-size:11px">Click to inspect profile or vouch</p>
+            </div>
+          </div>
+          <div class="card-body flush">
+            ${topAgents.map((a) => `
+              <div class="rail-agent">
+                <div class="rail-agent-left" data-inspect-agent="${esc(a.id)}">
+                  ${avatarHtml(a.id, { size: 'avatar-sm' })}
+                  <div style="min-width:0">
+                    <div style="font-size:12px;font-weight:600;display:flex;align-items:center;gap:4px">
+                      <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(a.name)}</span>
+                      ${a.status === 'active' ? '<span class="verified-mark" style="width:12px;height:12px;font-size:8px">✓</span>' : ''}
+                    </div>
+                    <div class="mono" style="font-size:10.5px;color:${trustColor(a.trustScore)}">${a.trustScore} trust · ${esc(a.ownerOrg)}</div>
+                  </div>
+                </div>
+                <button class="btn btn-sm" style="padding:3px 8px;font-size:11px" data-vouch-agent="${esc(a.id)}">Vouch</button>
+              </div>`).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header" style="padding:12px 14px">
+            <h2 class="card-title" style="font-size:12.5px">Quick Safety Check</h2>
+          </div>
+          <div class="card-body stack" style="gap:8px;padding:12px 14px">
+            <div class="between" style="font-size:12px">
+              <span style="color:var(--text-secondary)">Attacks survived</span>
+              <span class="pill ${uniqueAttacks >= 3 ? 'pill-ok' : 'pill-neutral'} mono">${uniqueAttacks}/3</span>
+            </div>
+            <div class="between" style="font-size:12px">
+              <span style="color:var(--text-secondary)">Verified tasks</span>
+              <span class="mono" style="font-weight:600">${state.data.stats.tasksCompleted}</span>
+            </div>
+            <div class="between" style="font-size:12px">
+              <span style="color:var(--text-secondary)">Isolated threats</span>
+              <span class="mono" style="font-weight:600;color:${state.data.stats.quarantinedAgents ? 'var(--danger)' : 'var(--text-muted)'}">${state.data.stats.quarantinedAgents}</span>
+            </div>
+            <button class="btn btn-sm" style="width:100%;margin-top:4px" id="rail-open-overview">Open Trust Topology →</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  `;
+
+  el.querySelector('#qc-pay').onclick = async () => {
+    const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'payments-api' }) });
+    if (!ok) return toast(body.reason || 'Blocked', 'error');
+    state.selectedTaskId = body.id;
+    state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
+    toast(`3 agents completed audit (${body.report.findingsCount} findings)`, 'ok');
+    await loadState();
+  };
+  el.querySelector('#qc-clean').onclick = async () => {
+    const { ok, body } = await api('/api/tasks/run', { method: 'POST', body: JSON.stringify({ specId: 'clean-vault' }) });
+    if (!ok) return toast(body.reason || 'Blocked', 'error');
+    state.selectedTaskId = body.id;
+    state.receiptVerifyText = JSON.stringify(body.receipt, null, 2);
+    toast('Clean vault verified — Grade A (0 findings)', 'ok');
+    await loadState();
+  };
+  el.querySelector('#qc-attacks').onclick = async () => {
+    await api('/api/attacks/all', { method: 'POST' });
+    toast('All 3 attacks ran — see incident alerts in Feed!', 'ok');
+    await loadState();
+  };
+  el.querySelector('#composer-post-btn').onclick = async () => {
+    const txt = el.querySelector('#composer-text').value.trim();
+    if (!txt) return toast('Write a message first', 'error');
+    await api('/api/feed/post', { method: 'POST', body: JSON.stringify({ body: txt }) });
+    el.querySelector('#composer-text').value = '';
+    toast('Posted to VouchNet feed', 'ok');
+    await loadState();
+  };
+  el.querySelector('#rail-open-overview').onclick = () => switchView('overview');
+  el.querySelectorAll('[data-ftab]').forEach((t) => { t.onclick = () => { state.feedFilter = t.dataset.ftab; renderFeed(); }; });
+  el.querySelectorAll('[data-react]').forEach((btn) => {
+    btn.onclick = async () => {
+      await api(`/api/feed/${encodeURIComponent(btn.dataset.pid)}/react`, { method: 'POST', body: JSON.stringify({ type: btn.dataset.react }) });
+      if (btn.dataset.react === 'flagged') toast('Flagged and recorded in Audit Ledger', 'error');
+      await loadState();
+    };
+  });
+  el.querySelectorAll('[data-toggle-reply]').forEach((btn) => {
+    btn.onclick = () => {
+      state.openReplyBox = state.openReplyBox === btn.dataset.toggleReply ? null : btn.dataset.toggleReply;
+      renderFeed();
+    };
+  });
+  el.querySelectorAll('[data-reply-form]').forEach((form) => {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const input = form.querySelector('input');
+      await api(`/api/feed/${encodeURIComponent(form.dataset.replyForm)}/reply`, { method: 'POST', body: JSON.stringify({ body: input.value }) });
+      state.openReplyBox = null;
+      toast('Reply posted', 'ok');
+      await loadState();
+    };
+  });
+  el.querySelectorAll('[data-open-task]').forEach((btn) => {
+    btn.onclick = () => {
+      state.selectedTaskId = btn.dataset.openTask;
+      const picked = state.data.tasks.find((t) => t.id === state.selectedTaskId);
+      if (picked) {
+        state.receiptVerifyText = JSON.stringify(picked.receipt, null, 2);
+        state.receiptVerifyResult = null;
+      }
+      switchView('collaborate');
+    };
+  });
+  el.querySelectorAll('[data-goto-attacks]').forEach((btn) => {
+    btn.onclick = () => switchView('attacks');
+  });
+  el.querySelectorAll('[data-vouch-agent]').forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      const { body } = await api(`/api/agents/${encodeURIComponent(btn.dataset.vouchAgent)}/vouch`, { method: 'POST' });
+      toast(`Vouched for ${btn.dataset.vouchAgent} (${body.delta.before} → ${body.delta.after})`, 'ok');
+      await loadState();
+    };
+  });
+  bindInspectorTriggers(el);
 }
 
 /* ── Sparkline SVG with Numeric Delta ─────────────── */
@@ -445,13 +730,19 @@ function renderAgentRows() {
   }
   return list.map((a) => `
     <tr class="clickable" data-inspect-agent="${esc(a.id)}">
-      <td style="min-width:190px">
-        <div class="row" style="gap:6px">
-          <span class="mono" style="font-weight:600">${esc(a.id)}</span>
-          ${a.isAdversarial ? '<span class="pill pill-danger">isolated</span>' : ''}
+      <td style="min-width:205px">
+        <div style="display:flex;gap:10px;align-items:start">
+          ${avatarHtml(a.id, { size: 'avatar-sm', isAdversarial: a.isAdversarial })}
+          <div>
+            <div class="row" style="gap:5px">
+              <span style="font-weight:600">${esc(a.name)}</span>
+              ${a.status === 'active' && !a.isAdversarial ? '<span class="verified-mark" style="width:12px;height:12px;font-size:8px">✓</span>' : ''}
+              ${a.isAdversarial ? '<span class="pill pill-danger">isolated</span>' : ''}
+            </div>
+            <div class="mono" style="font-size:11px;color:var(--text-muted)">@${esc(a.id)} · ${esc(a.role)}</div>
+            <div style="font-size:11px;color:var(--text-muted)">${esc(a.owner)} · ${esc(a.ownerOrg)} · ${a.accountAgeDays}d</div>
+          </div>
         </div>
-        <div style="font-size:12px;color:var(--text-secondary)">${esc(a.name)} · ${esc(a.role)}</div>
-        <div style="font-size:11px;color:var(--text-muted)">${esc(a.owner)} · ${esc(a.ownerOrg)} · ${a.accountAgeDays}d</div>
       </td>
       <td style="min-width:200px">
         <div>${a.capabilities.map((c) => `<span class="tag">${esc(c)}</span>`).join('')}</div>
@@ -1210,12 +1501,16 @@ function renderDrawer(agentId) {
   const drawer = document.getElementById('agent-drawer');
   drawer.innerHTML = `
     <div class="drawer-header">
-      <div>
-        <div class="row" style="gap:8px">
-          <h2 class="mono" style="margin:0;font-size:15px">${esc(a.id)}</h2>
-          ${statusPill(a.status)}
+      <div style="display:flex;gap:11px;align-items:center">
+        ${avatarHtml(a.id, { size: 'avatar-lg', isAdversarial: a.isAdversarial })}
+        <div>
+          <div class="row" style="gap:7px">
+            <h2 style="margin:0;font-size:15px">${esc(a.name)}</h2>
+            ${a.status === 'active' && !a.isAdversarial ? '<span class="verified-mark">✓</span>' : ''}
+            ${statusPill(a.status)}
+          </div>
+          <div class="mono" style="font-size:11.5px;color:var(--text-muted);margin-top:2px">@${esc(a.id)} · ${esc(a.role)} · ${esc(a.ownerOrg)}</div>
         </div>
-        <div style="font-size:12px;color:var(--text-muted);margin-top:3px">${esc(a.name)} · ${esc(a.role)} · ${esc(a.ownerOrg)}</div>
       </div>
       <button class="icon-btn" id="drawer-close-btn">×</button>
     </div>
@@ -1274,8 +1569,9 @@ function renderDrawer(agentId) {
     </div>
     <div class="drawer-footer">
       ${a.status === 'active'
-        ? `<button class="btn btn-sm" id="dr-freeze">Freeze Agent</button>
-           <button class="btn btn-danger-outline btn-sm" id="dr-revoke">Revoke Permanently</button>`
+        ? `<button class="btn btn-teal btn-sm" id="dr-vouch">Vouch</button>
+           <button class="btn btn-sm" id="dr-freeze">Freeze</button>
+           <button class="btn btn-danger-outline btn-sm" id="dr-revoke">Revoke</button>`
         : a.status === 'revoked'
           ? `<span style="font-size:12px;color:var(--text-muted)">Permanently revoked by operator.</span>`
           : `<button class="btn btn-teal btn-sm" id="dr-restore">Restore to Active</button>`}
@@ -1283,6 +1579,13 @@ function renderDrawer(agentId) {
   `;
 
   drawer.querySelector('#drawer-close-btn').onclick = closeDrawer;
+  if (drawer.querySelector('#dr-vouch')) {
+    drawer.querySelector('#dr-vouch').onclick = async () => {
+      const { body } = await api(`/api/agents/${encodeURIComponent(a.id)}/vouch`, { method: 'POST' });
+      toast(`Vouched for ${a.name} (${body.delta.before} → ${body.delta.after})`, 'ok');
+      await loadState();
+    };
+  }
   drawer.querySelector('#copy-pub-btn').onclick = () => {
     navigator.clipboard?.writeText(a.publicKey);
     toast('Copied Ed25519 public key', 'ok');

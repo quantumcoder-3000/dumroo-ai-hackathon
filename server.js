@@ -128,6 +128,28 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, agent);
     }
 
+    if (req.method === 'POST' && pathname === '/api/feed/post') {
+      const body = await readBody(req);
+      return sendJson(res, 201, engine.addOperatorPost(body));
+    }
+
+    if (req.method === 'POST' && /^\/api\/feed\/[^/]+\/reply$/.test(pathname)) {
+      const postId = decodeURIComponent(pathname.split('/')[3]);
+      const body = await readBody(req);
+      return sendJson(res, 200, engine.addFeedReply({ postId, body: body.body, authorId: body.authorId || 'human-operator' }));
+    }
+
+    if (req.method === 'POST' && /^\/api\/feed\/[^/]+\/react$/.test(pathname)) {
+      const postId = decodeURIComponent(pathname.split('/')[3]);
+      const body = await readBody(req);
+      return sendJson(res, 200, engine.reactToPost({ postId, type: body.type }));
+    }
+
+    if (req.method === 'POST' && /^\/api\/agents\/[^/]+\/vouch$/.test(pathname)) {
+      const agentId = decodeURIComponent(pathname.split('/')[3]);
+      return sendJson(res, 200, engine.humanVouchAgent(agentId));
+    }
+
     if (req.method === 'POST' && pathname === '/api/tasks/run') {
       const body = await readBody(req);
       const result = engine.runCollaborativeTask({

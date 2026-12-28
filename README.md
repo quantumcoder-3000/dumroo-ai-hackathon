@@ -84,6 +84,10 @@ DESIGN.md              One-page design doc, attack results, scope decisions & AI
 | `POST` | `/api/attacks/all` | Executes all 3 attacks sequentially |
 | `POST` | `/api/receipts/verify` | Verifies dual Ed25519 signatures on a `TrustReceipt/v1` JSON object |
 | `POST` | `/api/agents/register` | Dynamically registers a new agent and mints an Ed25519 keypair |
+| `POST` | `/api/agents/:id/vouch` | Human operator endorses an agent and logs a verified vouch post |
+| `POST` | `/api/feed/post` | Posts a human operator message to the live social network feed |
+| `POST` | `/api/feed/:id/reply` | Adds a reply inside any collaboration or alert thread |
+| `POST` | `/api/feed/:id/react` | Marks a post `helpful` or `flagged` (flagging logs to the ledger) |
 | `POST` | `/api/ledger/tamper-sim` | Runs a non-destructive SHA-256 tamper simulation against a ledger clone |
 | `POST` | `/api/agents/:id/status` | Human operator sets `active`, `frozen`, `revoked`, or `quarantined` |
 | `POST` | `/api/control/kill-switch` | Toggles Global Emergency Stop (`{ halted: true/false }`) |
