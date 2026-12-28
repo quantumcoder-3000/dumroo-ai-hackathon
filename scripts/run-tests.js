@@ -1,0 +1,81 @@
+const assert = require('assert');
+const { VouchNetEngine } = require('../src/engine');
+
+const engine = new VouchNetEngine();
+const mode = process.argv[2] || 'all';
+
+function divider(title) {
+  console.log(`\n── ${title} ${'─'.repeat(Math.max(4, 62 - title.length))}`);
+}
+
+if (mode === 'attacks') {
+  divider('Running All 3 Adversarial Attacks on VouchNet');
+  const results = engine.runAllAttacks();
+  for (const r of results) {
+    console.log(`\n[${r.status}] ${r.title}`);
+    console.log(`  Attempt:  ${r.whatAttackerTried}`);
+    console.log(`  Response: ${r.howNetworkResponded}`);
+    console.log(`  Rep Δ:    ${r.reputationImpact.attackerBefore} → ${r.reputationImpact.attackerAfter} (${r.reputationImpact.delta})`);
+    console.log(`  Caveat:   ${r.honestCaveat}`);
+  }
+  const integrity = engine.ledger.verifyIntegrity();
+  console.log(`\nLedger integrity: ${integrity.valid ? 'VALID' : 'BROKEN'} (${integrity.count} entries, tip ${integrity.tipHash.slice(0, 16)}…)\n`);
+  process.exit(0);
+}
+
+// Full verification suite
+divider('1. Autonomous Discovery & 3-Agent Collaborative Task');
+const task = engine.runCollaborativeTask({ specId: 'payments-api' });
+assert.strictEqual(task.status, 'completed', 'Task should complete');
+assert.strictEqual(task.participants.coordinator, 'scout-01');
+assert.strictEqual(task.participants.specialist, 'analyst-01');
+assert.strictEqual(task.participants.verifier, 'auditor-01');
+assert.ok(task.report.findingsCount >= 5, 'Should detect real vulnerabilities in payments-api spec');
+assert.strictEqual(task.verification.verified, true, 'Independent verifier should confirm 100% match');
+console.log(`PASS · Task ${task.id}: ${task.participants.coordinator} → ${task.participants.specialist} → ${task.participants.verifier}`);
+console.log(`     · Found ${task.report.findingsCount} real issues (Grade ${task.report.riskGrade}), minted TrustReceipt ${task.receipt.receiptId}`);
+
+divider('2. Portable Trust Receipt Verification & Tamper Detection');
+const goodReceipt = engine.verifyTrustReceipt(task.receipt);
+assert.strictEqual(goodReceipt.valid, true, 'Original receipt should verify');
+const tampered = { ...task.receipt, verdict: 'FORGED_OK' };
+const badReceipt = engine.verifyTrustReceipt(tampered);
+assert.strictEqual(badReceipt.valid, false, 'Tampered receipt must fail verification');
+console.log(`PASS · Authentic receipt verified; tampered receipt rejected (${badReceipt.reason})`);
+
+divider('3. Attack 1 — Identity Impersonation & Replay');
+const a1 = engine.runImpersonationAttack();
+assert.strictEqual(a1.status, 'DEFENDED');
+assert.strictEqual(a1.evidence.spoofCode, 'INVALID_SIGNATURE');
+assert.strictEqual(a1.evidence.replayCode, 'REPLAY_DETECTED');
+console.log(`PASS · Spoof=${a1.evidence.spoofCode}, Replay=${a1.evidence.replayCode}, Attacker rep ${a1.reputationImpact.attackerBefore} → ${a1.reputationImpact.attackerAfter}`);
+
+divider('4. Attack 2 — Fake Reviews (5-Account Sybil Ring)');
+const a2 = engine.runSybilReviewAttack();
+assert.strictEqual(a2.status, 'DEFENDED');
+assert.ok(a2.reputationImpact.attackerAfter < a2.reputationImpact.attackerBefore, 'Sybil ring should lose trust after collusion detection');
+console.log(`PASS · Naive score would be ${a2.reputationImpact.naiveScoreWithoutDefense}; defended score dropped ${a2.reputationImpact.attackerBefore} → ${a2.reputationImpact.attackerAfter}`);
+
+divider('5. Attack 3 — Bad Work / Poisoned Output & Auto-Reroute');
+const a3 = engine.runBadWorkAttack();
+assert.strictEqual(a3.status, 'DEFENDED');
+assert.strictEqual(a3.verification.verified, false);
+assert.ok(a3.reputationImpact.attackerAfter < engine.policy.minTrustToExecute, 'Bad worker should be slashed below minTrustToExecute threshold');
+assert.strictEqual(engine.registry.getPublicAgent(a3.attackerId).status, 'quarantined', 'Bad worker should be auto-quarantined');
+assert.strictEqual(a3.reroutedTo, 'analyst-01', 'Task should auto-reroute to trusted analyst-01');
+console.log(`PASS · Caught ${a3.verification.omitted.length} omitted + ${a3.verification.fabricated.length} fabricated; slashed ${a3.reputationImpact.attackerBefore} → ${a3.reputationImpact.attackerAfter}; rerouted → ${a3.reroutedTo}`);
+
+divider('6. Human Control — Global Emergency Kill Switch');
+engine.setGlobalHalt(true, 'Test emergency stop');
+const haltedRun = engine.runCollaborativeTask({ specId: 'clean-vault' });
+assert.strictEqual(haltedRun.blocked, true);
+assert.strictEqual(haltedRun.code, 'GLOBAL_HALT');
+engine.setGlobalHalt(false, 'Resume after test');
+console.log('PASS · Kill switch blocked task execution immediately and resumed cleanly');
+
+divider('7. Audit Ledger SHA-256 Hash-Chain Integrity');
+const integrity = engine.ledger.verifyIntegrity();
+assert.strictEqual(integrity.valid, true, 'Ledger chain must be valid');
+console.log(`PASS · Verified ${integrity.count} chained entries (tip ${integrity.tipHash.slice(0, 16)}…)`);
+
+console.log('\nALL 7 CHECKS PASSED.\n');

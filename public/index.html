@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VouchNet — Zero-Trust Network for AI Agents</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Persistent Minimal Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="2" y="2" width="20" height="20" rx="5" fill="#09090b"/>
+            <path d="M7.5 12.2L10.4 15.1L16.5 9" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">VouchNet</div>
+          <div class="brand-sub">Agent Trust Control Plane</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Primary">
+        <div class="nav-group-label">Console</div>
+        <button class="nav-item active" data-view="overview">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          Overview
+        </button>
+        <button class="nav-item" data-view="agents">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg>
+          Agents
+          <span class="nav-badge" id="nav-agent-count">4</span>
+        </button>
+        <button class="nav-item" data-view="collaborate">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17l9.2-9.2M17 17V7H7"/></svg>
+          Collaborate
+        </button>
+        <button class="nav-item" data-view="attacks">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4z"/><path d="M12 8v4m0 4h.01"/></svg>
+          Attack Lab
+          <span class="nav-badge" id="nav-attack-count">0/3</span>
+        </button>
+        <button class="nav-item" data-view="ledger">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          Audit Ledger
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="system-status-card" id="sidebar-status-card">
+          <div class="status-row">
+            <span class="dot dot-ok" id="global-status-dot"></span>
+            <span class="status-label" id="global-status-text">Network Active</span>
+          </div>
+          <p class="status-meta mono">Ed25519 · SHA-256 chain</p>
+          <button class="btn btn-danger-outline btn-sm btn-full" id="sidebar-kill-btn">Emergency Stop</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">Overview</h1>
+          <span class="crumb-sep">/</span>
+          <span class="topbar-sub" id="page-subtitle">Real-time cryptographic topology, reputation &amp; task telemetry</span>
+        </div>
+        <div class="topbar-right">
+          <span class="pill pill-neutral mono" id="live-pill">
+            <span class="dot dot-live"></span> Live
+          </span>
+          <button class="pill pill-ok mono pill-btn" id="verify-chain-pill" title="Click to re-verify SHA-256 hash chain">
+            Chain Verified
+          </button>
+          <button class="btn btn-ghost btn-sm" id="reset-btn">Reset Sandbox</button>
+        </div>
+      </header>
+
+      <div class="halt-banner hidden" id="halt-banner">
+        <div>
+          <strong>Emergency Stop is active.</strong> All autonomous discovery and task execution are halted by human operator.
+        </div>
+        <button class="btn btn-primary btn-sm" id="banner-resume-btn">Resume Network</button>
+      </div>
+
+      <main class="content">
+        <!-- OVERVIEW VIEW -->
+        <section class="view active" id="view-overview"></section>
+
+        <!-- AGENTS VIEW -->
+        <section class="view" id="view-agents"></section>
+
+        <!-- COLLABORATE VIEW -->
+        <section class="view" id="view-collaborate"></section>
+
+        <!-- ATTACK LAB VIEW -->
+        <section class="view" id="view-attacks"></section>
+
+        <!-- AUDIT LEDGER VIEW -->
+        <section class="view" id="view-ledger"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

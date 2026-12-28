@@ -1,0 +1,15 @@
+{
+  "name": "vouchnet",
+  "version": "1.0.0",
+  "description": "VouchNet — Zero-Trust Cryptographic Identity, Discovery & Reputation Network for AI Agents (Dumroo AI Hackathon 2026, Problem 2)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/run-tests.js",
+    "attacks": "node scripts/run-tests.js attacks"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}
